@@ -1,0 +1,16 @@
+LIBRETA DOCENTE — versión mínima
+
+Cómo publicarla gratis en Netlify:
+1. Descomprimí este .zip. Te queda una carpeta "libreta".
+2. Entrá a https://app.netlify.com/drop (te pide crear una cuenta gratuita).
+3. Arrastrá la carpeta "libreta" completa a la página.
+4. Netlify te da un link. Ese es el link para instalar la app.
+
+Cómo instalarla:
+- En la compu (Chrome o Edge): abrí el link y tocá el ícono de instalar en la barra de direcciones, o el botón "Instalar app".
+- En Android (Chrome): menú ⋮ > "Agregar a pantalla de inicio" o "Instalar app".
+- En iPhone (Safari): botón Compartir > "Agregar a inicio".
+
+Importante:
+- Los datos quedan guardados solo en cada dispositivo. Usá "Ajustes > Copia de seguridad" de vez en cuando.
+- Para actualizar la app, arrastrá la carpeta nueva al mismo sitio de Netlify (en "Deploys").

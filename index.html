@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Libreta docente</title>
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Lexend:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: tranquila y práctica, como una libreta de profe bien llevada.
+   IDEA: la libreta de calificaciones de papel: hoja rayada, margen rojo, tinta azul.
+   PICTURE: la herramienta misma: cursos, planillas y fichas de "debe" como hojas.
+   COLOUR and TYPE: papel blanco, tinta azul oscuro, rojo de corrección solo para lo adeudado; Lexend + Atkinson Hyperlegible.
+   LAYOUT: barra superior fija, una columna de hojas de hasta 1100px, pestañas por curso. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef2f7,#0f1622);--paper:light-dark(#ffffff,#172131);--ink:light-dark(#18233a,#e6ecf5);
+ --soft:light-dark(#5b6b82,#9fb0c8);--line:light-dark(#d6e2f1,#2a3a52);--blue:light-dark(#1f3a5f,#8fb4e6);
+ --blue2:light-dark(#2e5c97,#6f9ad6);--red:light-dark(#c8372d,#ff8a7f);--redbg:light-dark(#fdecea,#3a1f22);
+ --okbg:light-dark(#e8f0fb,#1d2d45);--warn:light-dark(#fff4d6,#3a3118);--shadow:0 1px 2px rgba(15,25,45,.08),0 4px 14px rgba(15,25,45,.06)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Lexend,system-ui,sans-serif;line-height:1.15;margin:0 0 .4em;text-wrap:balance}
+h1{font-size:clamp(24px,4vw,34px)}h2{font-size:22px}h3{font-size:17px}
+header{position:sticky;top:0;z-index:5;background:var(--blue);color:#fff;display:flex;align-items:center;gap:10px;padding:10px max(4vw,14px);flex-wrap:wrap}
+header .brand{font:700 20px Lexend,sans-serif;display:flex;align-items:center;gap:8px;cursor:pointer;background:none;border:0;color:#fff;padding:4px 0}
+header .brand img{width:30px;height:30px;border-radius:7px}
+header nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+header nav button{background:rgba(255,255,255,.12);color:#fff;border:0}
+header nav button[aria-current=true]{background:#fff;color:#1f3a5f}
+main{max-width:1100px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px) 80px}
+.sheet{background:var(--paper);border-radius:14px;box-shadow:var(--shadow);padding:clamp(16px,3vw,28px);margin-bottom:18px;position:relative;
+ background-image:linear-gradient(to right,transparent 30px,color-mix(in srgb,var(--red) 45%,transparent) 30px,color-mix(in srgb,var(--red) 45%,transparent) 32px,transparent 32px);padding-left:clamp(44px,5vw,56px)}
+.muted{color:var(--soft)}.small{font-size:14px}
+button,.btn{font:700 15px "Atkinson Hyperlegible",sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--blue2);background:var(--paper);color:var(--blue);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+button.primary,.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+:root[data-theme=dark] button.primary{color:#0f1622}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) button.primary{color:#0f1622}}
+button.danger{border-color:var(--red);color:var(--red)}
+button.link{border:0;background:none;min-height:36px;padding:4px 6px;text-decoration:underline}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px}
+label{display:block;font-weight:700;margin:12px 0 4px}
+input,select,textarea{font:16px "Atkinson Hyperlegible",sans-serif;width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)}
+textarea{min-height:160px;resize:vertical;line-height:1.45}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue2);vertical-align:middle}
+.check{display:flex;gap:10px;align-items:center;font-weight:400;margin:8px 0}
+.card{border:1.5px solid var(--line);border-radius:12px;padding:14px;background:var(--paper);cursor:pointer;text-align:left;display:block;width:100%;color:var(--ink);font-weight:400;min-height:0}
+.card:hover{border-color:var(--blue2)}
+.card h3{margin-bottom:4px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:var(--okbg);color:var(--blue);white-space:nowrap}
+.pill.red{background:var(--redbg);color:var(--red)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--line);margin:14px 0 18px;scroll-snap-type:x mandatory}
+.tabs button{border:0;border-radius:10px 10px 0 0;background:none;white-space:nowrap;scroll-snap-align:start;color:var(--soft)}
+.tabs button[aria-selected=true]{background:var(--okbg);color:var(--blue)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;margin:10px 0}
+.step{border:1.5px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+.step.done{border-style:solid;background:var(--okbg)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:700}
+td.num,th.num{text-align:center}
+.notas input{width:58px;padding:6px;text-align:center;min-height:40px}
+.notas input.fail{border-color:var(--red);color:var(--red);font-weight:700}
+.notas td:first-child,.notas th:first-child{position:sticky;left:0;background:var(--paper);min-width:170px}
+.debe{border-left:4px solid var(--red);background:var(--redbg);border-radius:10px;padding:12px 14px;margin:10px 0}
+.nodebe{border-left:4px solid var(--blue2);background:var(--okbg);border-radius:10px;padding:10px 14px;margin:10px 0}
+.debe ul,.nodebe ul{margin:6px 0 0;padding-left:20px}
+.today{border:2px solid var(--red)}
+.hint{background:var(--warn);border-radius:10px;padding:10px 14px;font-size:15px;margin:10px 0}
+.empty{text-align:center;padding:30px 10px}
+.empty .ill{width:min(260px,70%);margin:0 auto 14px;display:block}
+dialog{border:0;border-radius:16px;padding:0;width:min(640px,94vw);max-height:90vh;background:var(--paper);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,35,.5)}
+dialog .in{padding:20px 22px;overflow:auto;max-height:90vh}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:92vw}
+#toast.on{opacity:1}
+.dudoso{background:var(--warn)}
+#print{display:none}
+@media print{header,main,dialog,#toast{display:none!important}#print{display:block;color:#000;font:12pt/1.4 "Atkinson Hyperlegible",sans-serif}#print h2{font-size:14pt;margin-top:14pt}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){.sheet{padding-left:40px;background-image:linear-gradient(to right,transparent 22px,color-mix(in srgb,var(--red) 45%,transparent) 22px,color-mix(in srgb,var(--red) 45%,transparent) 24px,transparent 24px)}header nav{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <button class="brand" id="goHome" aria-label="Ir al inicio"><img src="icon-192.png" alt="">Libreta</button>
+  <nav>
+    <button id="btnInstall" hidden>Instalar app</button>
+    <button id="navHome">Inicio</button>
+    <button id="navAjustes">Ajustes</button>
+  </nav>
+</header>
+<main id="app"></main>
+<dialog id="dlg"><div class="in" id="dlgIn"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="print"></div>
+
+<script>
+{
+/* ---------- Datos ---------- */
+const KEY = 'libreta-docente-v1';
+const EMPTY = () => ({ajustes:{docente:'',aprueba:7,reglaIntegradora:true,coloquioLibera:true},cursos:[]});
+let S, storageOk = true;
+try { S = JSON.parse(localStorage.getItem(KEY)) || EMPTY(); } catch (e) { S = EMPTY(); storageOk = false; }
+S.ajustes = Object.assign(EMPTY().ajustes, S.ajustes || {});
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { storageOk = false; toast('No se pudo guardar en este dispositivo'); } };
+const uid = () => Math.random().toString(36).slice(2, 10);
+const TIPOS = {parcial:'Evaluación', integradora:'Integradora', coloquio:'Coloquio', mesa:'Mesa de examen / previa'};
+let view = {name:'home', cursoId:null, tab:null};
+
+/* ---------- Utilidades ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-zñ0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const num = v => { if (v === null || v === undefined || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+const evNum = s => { const m = String(s).match(/\d+/); return m ? +m[0] : null; };
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); }
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+function lev(a, b) { const m = a.length, n = b.length; if (Math.abs(m - n) > 1) return 2; const d = Array.from({length:m + 1}, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[m][n]; }
+const toks = s => norm(s).split(' ').filter(t => t.length > 1);
+const tokEq = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (lev(a, b) <= 1 || a.startsWith(b) || b.startsWith(a)));
+function nameScore(a, b) { const ta = toks(a), tb = toks(b); if (!ta.length || !tb.length) return 0; const [sh, lo] = ta.length <= tb.length ? [ta, tb] : [tb, ta]; let c = 0; for (const t of sh) if (lo.some(u => tokEq(t, u))) c++; let s = c / sh.length; if (!tokEq(ta[0], tb[0])) s *= 0.6; return s; }
+function bestMatch(name, ests) { let best = null, sc = 0; for (const e of ests) { const s = nameScore(name, e.nombre); if (s > sc) { sc = s; best = e; } } return {est: best, score: sc}; }
+async function copyText(txt) { try { await navigator.clipboard.writeText(txt); toast('Copiado. Ya lo podés pegar.'); } catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} ta.remove(); toast(ok ? 'Copiado. Ya lo podés pegar.' : 'No se pudo copiar automáticamente.'); } }
+function download(name, blob) { if (inFrame) toast('Dentro de Claude las descargas están bloqueadas: funciona en la app instalada.'); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+const CDN = {'lib/mammoth.browser.min.js': 'https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js', 'lib/xlsx.full.min.js': 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', 'lib/pdf.min.mjs': 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs', 'lib/pdf.worker.min.mjs': 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs'};
+function addScript(src) { return new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error('No se pudo cargar ' + src)); }; document.head.appendChild(s); }); }
+// Usa la copia local de la librería; si no está (vista previa), la trae de internet.
+async function loadScript(src) { try { await addScript(src); } catch (e) { await addScript(CDN[src]); } }
+async function loadPdf() { try { const m = await import(new URL('lib/pdf.min.mjs', location.href).href); m.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href; return m; } catch (e) { const m = await import(CDN['lib/pdf.min.mjs']); m.GlobalWorkerOptions.workerSrc = CDN['lib/pdf.worker.min.mjs']; return m; } }
+const fmtFecha = f => { if (!f) return ''; const [y, m, d] = f.split('-'); return `${d}/${m}/${y}`; };
+const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const curso = () => S.cursos.find(c => c.id === view.cursoId);
+
+/* ---------- Diálogos ---------- */
+const dlg = $('#dlg');
+function openDlg(html, bind) { $('#dlgIn').innerHTML = html; dlg.showModal(); bind && bind($('#dlgIn')); }
+const closeDlg = () => dlg.close();
+function confirmar(msg, okTxt, fn, danger) { openDlg(`<h2>¿Seguro?</h2><p>${esc(msg)}</p><div class="row"><button class="${danger ? 'danger' : 'primary'}" id="cOk">${esc(okTxt)}</button><button id="cNo">Cancelar</button></div>`, el => { el.querySelector('#cOk').onclick = () => { closeDlg(); fn(); }; el.querySelector('#cNo').onclick = closeDlg; }); }
+
+/* ---------- Lectura de listas y programas ---------- */
+function parseLista(text) {
+  const out = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const cells = line.split('\t').map(c => c.trim()).filter(Boolean);
+    let name = cells.find(c => /[a-záéíóúñ]/i.test(c)) || '';
+    name = name.replace(/^\d+\s*[.)\-–]?\s+/, '').trim();
+    if (!name || /^(#|n[°º]?|estudiantes?|nombres?|alumnos?|apellido.*)$/i.test(norm(name))) continue;
+    out.push(name);
+  }
+  return out;
+}
+const UNIT_RE = /^(?:unidad(?:\s+pedag[oó]gica)?|eje(?:\s+tem[aá]tico)?|u\.?\s?p\.?)\s*(?:n[°ºo]?\.?\s*)?(\d{1,2})\b\s*[:.\-–—)\/]?\s*(.*)$/i;
+const STOP_RE = /^(criterios|bibliograf|metas?\b|estrategias|capacidades|evaluaci[oó]n\b|instrumentos|recursos|cronograma|observaciones|firma)/i;
+const clean = s => s.replace(/^[\s•●·\-\*–—▪◦○\/]+/, '').replace(/[\s\/]+$/, '').trim();
+function parseProgramaLineas(lines) {
+  const units = []; let cur = null, needTitle = false;
+  for (const raw of lines) {
+    const line = String(raw).replace(/\s+/g, ' ').trim(); if (!line) continue;
+    const m = line.match(UNIT_RE);
+    if (m) { cur = units.find(u => u.n === +m[1]); if (!cur) { cur = {n:+m[1], titulo:clean(m[2]), contenidos:[]}; units.push(cur); } needTitle = !cur.titulo; continue; }
+    if (STOP_RE.test(norm(line))) { cur = null; continue; }
+    if (!cur) continue;
+    if (needTitle) { cur.titulo = clean(line); needTitle = false; } else { const c = clean(line); if (c) cur.contenidos.push(c); }
+  }
+  return units.sort((a, b) => a.n - b.n);
+}
+const unitsToText = us => us.map(u => `Unidad ${u.n}: ${u.titulo}\n` + u.contenidos.map(c => `- ${c}`).join('\n')).join('\n\n');
+async function leerArchivoPrograma(file) {
+  const name = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (name.endsWith('.docx')) {
+    await loadScript('lib/mammoth.browser.min.js');
+    const {value} = await window.mammoth.convertToHtml({arrayBuffer: buf});
+    const dom = new DOMParser().parseFromString(value, 'text/html');
+    const cellLines = td => { const ps = [...td.querySelectorAll('p,li')].map(p => p.textContent); return ps.length ? ps : td.textContent.split('\n'); };
+    const fromTables = [];
+    for (const tr of dom.querySelectorAll('tr')) { const tds = tr.querySelectorAll('td,th'); if (tds.length >= 2) { const first = cellLines(tds[0]).map(s => s.trim()).filter(Boolean); if (first.length && UNIT_RE.test(first[0])) fromTables.push(...first, ...cellLines(tds[1])); } }
+    if (fromTables.length) { const u = parseProgramaLineas(fromTables); if (u.length) return u; }
+    return parseProgramaLineas([...dom.body.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6')].filter(e => !e.closest('table') || true).map(e => e.textContent));
+  }
+  if (name.endsWith('.pdf')) {
+    const pdfjs = await loadPdf();
+    const doc = await pdfjs.getDocument({data: buf}).promise; const lines = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const items = (await (await doc.getPage(p)).getTextContent()).items.filter(i => i.str.trim());
+      const rows = new Map(); for (const it of items) { const y = Math.round(it.transform[5] / 3); if (!rows.has(y)) rows.set(y, []); rows.get(y).push(it); }
+      const pl = [...rows.keys()].sort((a, b) => b - a).map(y => { const r = rows.get(y).sort((a, b) => a.transform[4] - b.transform[4]); const last = r[r.length - 1]; return {t: r.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim(), right: last.transform[4] + (last.width || 0)}; });
+      const maxR = Math.max(...pl.map(l => l.right));
+      // Une los renglones que el PDF cortó por llegar al margen.
+      for (let i = 0; i < pl.length; i++) { const prev = lines.length ? pl[i - 1] : null; if (prev && prev.right >= maxR * 0.8 && !/[.:;]$/.test(prev.t) && !UNIT_RE.test(pl[i].t) && !STOP_RE.test(norm(pl[i].t))) lines[lines.length - 1] += ' ' + pl[i].t; else lines.push(pl[i].t); }
+    }
+    return parseProgramaLineas(lines);
+  }
+  if (name.endsWith('.txt')) return parseProgramaLineas(new TextDecoder().decode(buf).split(/\r?\n/));
+  throw new Error('Formato no admitido. Usá Word (.docx), PDF o texto.');
+}
+
+/* ---------- Cálculo de contenidos adeudados ---------- */
+function situacion(c, est) {
+  const min = +S.ajustes.aprueba || 7;
+  const n = e => (c.notas[e.id] || {})[est.id] || {};
+  const aprob = e => (num(n(e).nota) ?? -1) >= min || (num(n(e).recup) ?? -1) >= min;
+  const desap = e => num(n(e).nota) !== null && !aprob(e);
+  const evs = ordenarEvs(c);
+  const sinNota = evs.filter(e => e.tipo !== 'coloquio' && e.tipo !== 'mesa' && num(n(e).nota) === null && (!e.fecha || e.fecha <= hoyISO())).map(e => e.nombre);
+  if (S.ajustes.coloquioLibera) { const col = evs.find(e => (e.tipo === 'coloquio' || e.tipo === 'mesa') && aprob(e)); if (col) return {debe: [], libero: col.nombre, sinNota}; }
+  const etapasOk = new Set(S.ajustes.reglaIntegradora ? evs.filter(e => e.tipo === 'integradora' && aprob(e)).map(e => String(e.etapa)) : []);
+  const map = new Map();
+  for (const e of evs) {
+    if (e.tipo !== 'parcial' && e.tipo !== 'integradora') continue;
+    if (!desap(e)) continue;
+    if (e.tipo === 'parcial' && e.etapa && etapasOk.has(String(e.etapa))) continue;
+    for (const u of e.unidades) { if (!map.has(u)) map.set(u, []); map.get(u).push(e.nombre); }
+  }
+  const debe = [...map.keys()].sort((a, b) => a - b).map(u => ({unidad: (c.unidades || []).find(x => x.n === u) || {n:u, titulo:'', contenidos:[]}, evs: map.get(u)}));
+  return {debe, sinNota};
+}
+function ordenarEvs(c) { return [...c.evaluaciones].sort((a, b) => (a.fecha || '9') .localeCompare(b.fecha || '9') || (evNum(a.nombre) ?? 99) - (evNum(b.nombre) ?? 99)); }
+const activos = c => c.estudiantes.filter(e => e.activo !== false);
+function informe(c, est, detalle) {
+  const s = situacion(c, est);
+  let t = `${est.nombre} — ${c.nombre}${c.materia ? ' (' + c.materia + ')' : ''}\n`;
+  if (s.libero) return t + `Aprobó en ${s.libero}. No adeuda contenidos.\n`;
+  if (!s.debe.length) return t + 'No adeuda contenidos.\n';
+  t += 'Contenidos adeudados:\n';
+  for (const d of s.debe) { t += `• Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + d.unidad.titulo : ''} (${d.evs.join(', ')})\n`; if (detalle) d.unidad.contenidos.forEach(x => t += `   - ${x}\n`); }
+  return t;
+}
+
+/* ---------- Vistas ---------- */
+function render() {
+  $('#navHome').setAttribute('aria-current', view.name === 'home'); $('#navAjustes').setAttribute('aria-current', view.name === 'ajustes');
+  const app = $('#app');
+  if (view.name === 'ajustes') app.innerHTML = vAjustes();
+  else if (view.name === 'curso' && curso()) app.innerHTML = vCurso();
+  else { view = {name:'home'}; app.innerHTML = vHome(); }
+  if (!storageOk) app.insertAdjacentHTML('afterbegin', '<div class="hint">Este navegador no permite guardar datos. Lo que cargues se pierde al cerrar.</div>');
+}
+const go = (name, cursoId, tab) => { view = {name, cursoId, tab}; render(); window.scrollTo(0, 0); };
+
+function vHome() {
+  if (!S.cursos.length) return `<section class="sheet empty">
+    <svg class="ill" viewBox="0 0 260 150" aria-hidden="true"><rect x="40" y="10" width="180" height="130" rx="10" fill="var(--okbg)" stroke="var(--line)" stroke-width="2"/>${[40,62,84,106,128].map(y => `<line x1="56" x2="204" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="2"/>`).join('')}<line x1="70" x2="70" y1="10" y2="140" stroke="var(--red)" stroke-width="3"/><text x="150" y="98" font-family="Lexend" font-size="54" font-weight="700" fill="var(--blue)" text-anchor="middle">7</text></svg>
+    <h1>Tu libreta está vacía</h1>
+    <p class="muted">Empezá creando un curso. Después pegás la lista, subís el programa y cargás las evaluaciones.<br>La app te dice qué contenidos debe cada estudiante.</p>
+    <div class="row" style="justify-content:center"><button class="primary" data-a="nuevoCurso">Crear mi primer curso</button><button data-a="ejemplo">Probar con un curso de ejemplo</button></div>
+    <p class="small muted">Tus datos quedan guardados solo en este dispositivo.</p></section>`;
+  const hoy = hoyISO();
+  const prox = S.cursos.flatMap(c => c.evaluaciones.filter(e => e.fecha && e.fecha >= hoy).map(e => ({c, e}))).sort((a, b) => (a.e.fecha + (a.e.hora || '')).localeCompare(b.e.fecha + (b.e.hora || ''))).slice(0, 8);
+  return `<section class="sheet"><h1>Próximos exámenes</h1>${prox.length ? prox.map(({c, e}) => {
+      const deben = activos(c).map(est => ({est, s: situacion(c, est)})).filter(x => x.s.debe.length);
+      const esHoy = e.fecha === hoy, rinde = e.tipo === 'coloquio' || e.tipo === 'mesa';
+      return `<div class="card ${esHoy ? 'today' : ''}" style="cursor:default;margin:10px 0"><div class="row" style="justify-content:space-between"><h3>${esHoy ? 'Hoy' : fmtFecha(e.fecha)}${e.hora ? ' · ' + esc(e.hora) : ''} — ${esc(e.nombre)} · ${esc(c.nombre)}</h3><span class="pill">${esc(TIPOS[e.tipo])}</span></div>
+      ${rinde ? `<p style="margin:4px 0">${deben.length ? `<b>${deben.length}</b> estudiante${deben.length > 1 ? 's' : ''} con contenidos adeudados` : 'Nadie adeuda contenidos.'}</p>` : `<p class="muted" style="margin:4px 0">Unidades: ${e.unidades.join(', ') || 'sin indicar'}</p>`}
+      ${esHoy && rinde && deben.length ? deben.map(x => `<div class="debe"><b>${esc(x.est.nombre)}</b><ul>${x.s.debe.map(d => `<li>Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + esc(d.unidad.titulo) : ''}</li>`).join('')}</ul></div>`).join('') : ''}
+      <div class="row"><button class="link" data-a="abrir" data-id="${c.id}" data-tab="${rinde ? 'adeudados' : 'evaluaciones'}">Ver curso</button>${calLink(c, e)}</div></div>`; }).join('')
+    : '<p class="muted">No hay fechas cargadas. Agregalas en la pestaña Evaluaciones de cada curso.</p>'}</section>
+    <section class="sheet"><div class="row" style="justify-content:space-between"><h1>Mis cursos</h1><button class="primary" data-a="nuevoCurso">+ Nuevo curso</button></div>
+    <div class="grid">${S.cursos.map(c => { const n = activos(c).filter(e => situacion(c, e).debe.length).length; return `<button class="card" data-a="abrir" data-id="${c.id}"><h3>${esc(c.nombre)}</h3><div class="muted">${esc(c.materia || 'Sin materia')} · ${activos(c).length} estudiantes</div><div style="margin-top:8px">${n ? `<span class="pill red">${n} adeudan contenidos</span>` : '<span class="pill">Sin contenidos adeudados</span>'}</div></button>`; }).join('')}</div></section>`;
+}
+function calLink(c, e) {
+  if (!e.fecha) return '';
+  const d = e.fecha.replace(/-/g, ''); let dates;
+  if (e.hora) { const [h, m] = e.hora.split(':').map(Number); const end = h * 60 + m + 80; const p = x => String(x).padStart(2, '0'); dates = `${d}T${p(h)}${p(m)}00/${d}T${p(Math.floor(end / 60) % 24)}${p(end % 60)}00`; }
+  else { const t = new Date(e.fecha + 'T12:00:00'); t.setDate(t.getDate() + 1); dates = `${d}/${t.toISOString().slice(0, 10).replace(/-/g, '')}`; }
+  const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(`${e.nombre} · ${c.nombre}${c.materia ? ' ' + c.materia : ''}`) + '&dates=' + dates + '&ctz=America/Argentina/Cordoba&details=' + encodeURIComponent(`${TIPOS[e.tipo]}. Unidades: ${e.unidades.join(', ')}`);
+  return `<a class="btn" style="border:0;text-decoration:underline;min-height:36px;padding:4px 6px" href="${esc(url)}" target="_blank" rel="noopener">Agregar a Google Calendar</a>`;
+}
+
+function vCurso() {
+  const c = curso();
+  const pasos = [['Lista', c.estudiantes.length > 0, 'estudiantes'], ['Programa', (c.unidades || []).length > 0, 'programa'], ['Evaluaciones', c.evaluaciones.length > 0, 'evaluaciones'], ['Notas', Object.keys(c.notas).length > 0, 'notas']];
+  const listo = pasos.slice(0, 3).every(p => p[1]);
+  const tabs = [['adeudados', 'Adeudados'], ['notas', 'Notas'], ['evaluaciones', 'Evaluaciones'], ['programa', 'Programa'], ['estudiantes', 'Estudiantes']];
+  const tab = view.tab || (listo ? 'adeudados' : (pasos.find(p => !p[1]) || pasos[0])[2]);
+  view.tab = tab;
+  const body = {adeudados: tAdeudados, notas: tNotas, evaluaciones: tEvaluaciones, programa: tPrograma, estudiantes: tEstudiantes}[tab](c);
+  return `<section class="sheet"><div class="row" style="justify-content:space-between"><div><h1>${esc(c.nombre)}</h1><div class="muted">${esc(c.materia || '')}</div></div><div class="row"><button data-a="editCurso">Editar</button><button class="danger" data-a="delCurso">Borrar curso</button></div></div>
+  ${listo ? '' : `<div class="steps">${pasos.map((p, i) => `<button class="step ${p[1] ? 'done' : ''}" data-a="tab" data-tab="${p[2]}" style="min-height:44px">${p[1] ? '✓' : i + 1 + '.'} ${p[0]}</button>`).join('')}</div>`}
+  <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" data-a="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+  ${body}</section>`;
+}
+
+function tEstudiantes(c) {
+  return `<h2>Estudiantes (${activos(c).length})</h2>
+  <label for="lista">Pegá la lista</label><p class="small muted" style="margin:0 0 6px">Copiala de la plataforma o de una planilla. La app ignora los números y los encabezados.</p>
+  <textarea id="lista" placeholder="1&#9;Acosta, Juan&#10;2&#9;Benítez, María"></textarea>
+  <div class="row" style="margin-top:10px"><button class="primary" data-a="leerLista">Agregar estudiantes</button></div>
+  ${c.estudiantes.length ? `<div class="scroll" style="margin-top:18px"><table><thead><tr><th>#</th><th>Estudiante</th><th>Ya no asiste</th><th></th></tr></thead><tbody>${c.estudiantes.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.nombre)}</td><td><input type="checkbox" data-a="baja" data-id="${e.id}" ${e.activo === false ? 'checked' : ''} aria-label="Ya no asiste"></td><td><button class="link" data-a="renEst" data-id="${e.id}">Editar</button><button class="link" data-a="delEst" data-id="${e.id}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+
+function tPrograma(c) {
+  const u = c.unidades || [];
+  return `<h2>Programa</h2>
+  <label for="fileProg">Subir programa o planificación</label><p class="small muted" style="margin:0 0 6px">Word (.docx) o PDF. La app busca "Unidad 1", "Unidad Pedagógica 1" o "Eje 1" y los contenidos de cada una. Revisá el resultado antes de guardar.</p>
+  <input type="file" id="fileProg" accept=".docx,.pdf,.txt">
+  <label for="progTxt">Unidades y contenidos</label><p class="small muted" style="margin:0 0 6px">También podés escribirlo a mano: una línea "Unidad 1: título" y debajo un contenido por línea.</p>
+  <textarea id="progTxt" style="min-height:260px" placeholder="Unidad 1: Título de la unidad&#10;- Primer contenido&#10;- Segundo contenido">${esc(unitsToText(u))}</textarea>
+  <div class="row" style="margin-top:10px"><button class="primary" data-a="guardarProg">Guardar programa</button><span class="muted small" id="progInfo">${u.length ? u.length + ' unidades guardadas' : ''}</span></div>`;
+}
+
+function tEvaluaciones(c) {
+  const evs = ordenarEvs(c);
+  return `<div class="row" style="justify-content:space-between"><h2>Evaluaciones</h2><button class="primary" data-a="nuevaEv">+ Agregar evaluación</button></div>
+  <p class="small muted">Cada evaluación indica qué unidades evalúa. Así la app sabe qué contenidos debe quien la desaprueba${S.ajustes.reglaIntegradora ? ', y que aprobar la integradora aprueba los contenidos de su etapa' : ''}.</p>
+  ${evs.length ? `<div class="scroll"><table><thead><tr><th>Evaluación</th><th>Tipo</th><th class="num">Etapa</th><th>Unidades</th><th>Fecha</th><th></th></tr></thead><tbody>${evs.map(e => `<tr><td><b>${esc(e.nombre)}</b></td><td>${esc(TIPOS[e.tipo])}</td><td class="num">${esc(e.etapa || '–')}</td><td>${e.unidades.join(', ') || '<span class="pill red">sin unidades</span>'}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)} ${esc(e.hora || '')}</td><td style="white-space:nowrap"><button class="link" data-a="editEv" data-id="${e.id}">Editar</button><button class="link" data-a="delEv" data-id="${e.id}">Borrar</button>${calLink(c, e)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Todavía no hay evaluaciones.</p>'}`;
+}
+
+function tNotas(c) {
+  const evs = ordenarEvs(c), ests = activos(c), min = +S.ajustes.aprueba || 7;
+  if (!ests.length || !evs.length) return `<h2>Notas</h2><p class="muted">Primero cargá ${!ests.length ? 'la lista de estudiantes' : 'las evaluaciones'}.</p><button data-a="pegarNotas">Pegar notas desde una planilla</button>`;
+  return `<div class="row" style="justify-content:space-between"><h2>Notas</h2><button data-a="pegarNotas">Pegar desde una planilla</button></div>
+  <p class="small muted">"R" es el recuperatorio. Se guarda solo, al salir de cada casillero. Para ausentes escribí A.</p>
+  <div class="scroll"><table class="notas"><thead><tr><th>Estudiante</th>${evs.map(e => `<th class="num">${esc(e.nombre)}</th><th class="num">R</th>`).join('')}</tr></thead><tbody>
+  ${ests.map(st => `<tr><td>${esc(st.nombre)}</td>${evs.map(e => { const v = (c.notas[e.id] || {})[st.id] || {}; return ['nota', 'recup'].map(k => { const n = num(v[k]); return `<td class="num"><input inputmode="decimal" data-ev="${e.id}" data-st="${st.id}" data-k="${k}" value="${esc(v[k] ?? '')}" class="${n !== null && n < min ? 'fail' : ''}" aria-label="${esc(e.nombre)} ${k === 'recup' ? 'recuperatorio' : ''} de ${esc(st.nombre)}"></td>`; }).join(''); }).join('')}</tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+function tAdeudados(c) {
+  const ests = activos(c), filtro = view.filtro || 'deben', detalle = !!view.detalle;
+  const rows = ests.map(st => ({st, s: situacion(c, st)}));
+  const deben = rows.filter(r => r.s.debe.length), lista = filtro === 'deben' ? deben : rows;
+  return `<div class="row" style="justify-content:space-between"><h2>${deben.length} de ${ests.length} estudiantes adeudan contenidos</h2></div>
+  <div class="row"><select id="filtro" style="width:auto"><option value="deben" ${filtro === 'deben' ? 'selected' : ''}>Solo quienes deben</option><option value="todos" ${filtro === 'todos' ? 'selected' : ''}>Todo el curso</option></select>
+  <label class="check" style="margin:0"><input type="checkbox" id="detalle" ${detalle ? 'checked' : ''}> Mostrar contenidos de cada unidad</label></div>
+  <div class="row" style="margin:12px 0"><button class="primary" data-a="copiarCurso">Copiar informe del curso</button><button data-a="excel">Descargar Excel</button><button data-a="imprimir">Imprimir o guardar PDF</button></div>
+  ${(c.unidades || []).length ? '' : '<div class="hint">Sin programa cargado, el informe muestra solo el número de unidad.</div>'}
+  ${lista.length ? lista.map(({st, s}) => `<div class="${s.debe.length ? 'debe' : 'nodebe'}"><div class="row" style="justify-content:space-between"><b>${esc(st.nombre)}</b><button class="link" data-a="copiarEst" data-id="${st.id}">Copiar</button></div>
+    ${s.libero ? `<div>Aprobó en ${esc(s.libero)}.</div>` : s.debe.length ? `<ul>${s.debe.map(d => `<li><b>Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + esc(d.unidad.titulo) : ''}</b> <span class="muted small">(${esc(d.evs.join(', '))})</span>${detalle && d.unidad.contenidos.length ? `<ul>${d.unidad.contenidos.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '<div>No adeuda contenidos.</div>'}
+    ${s.sinNota.length ? `<div class="small muted">Sin nota en: ${esc(s.sinNota.join(', '))}</div>` : ''}</div>`).join('') : '<p class="muted">Nadie adeuda contenidos con las notas cargadas.</p>'}`;
+}
+
+function vAjustes() {
+  const a = S.ajustes;
+  return `<section class="sheet"><h1>Ajustes</h1>
+  <label for="aDoc">Tu nombre</label><input id="aDoc" value="${esc(a.docente)}" placeholder="Para los informes">
+  <label for="aMin">Nota para aprobar</label><input id="aMin" type="number" min="1" max="10" step="0.5" value="${esc(a.aprueba)}" style="max-width:120px">
+  <label class="check"><input type="checkbox" id="aInt" ${a.reglaIntegradora ? 'checked' : ''}> Si aprueba la integradora, aprueba los contenidos de las evaluaciones de esa etapa</label>
+  <label class="check"><input type="checkbox" id="aCol" ${a.coloquioLibera ? 'checked' : ''}> Si aprueba un coloquio o una mesa, ya no adeuda contenidos</label>
+  <div class="row" style="margin-top:10px"><button class="primary" data-a="guardarAjustes">Guardar ajustes</button></div></section>
+  <section class="sheet"><h2>Copia de seguridad</h2><p class="muted">Tus datos viven solo en este dispositivo. Guardá una copia de vez en cuando, o para pasar la libreta a otra compu o celular.</p>
+  <div class="row"><button data-a="backup">Descargar copia</button><button data-a="backupCopiar">Copiar copia como texto</button><label class="btn" style="margin:0">Restaurar desde archivo<input type="file" id="restFile" accept=".json" hidden></label><button data-a="restPegar">Restaurar pegando texto</button></div></section>
+  <section class="sheet"><h2>Cerrar el ciclo lectivo</h2><p class="muted">Borra estudiantes, notas y fechas para empezar el año siguiente. Antes descarga una copia completa.</p>
+  <button class="danger" data-a="cerrarCiclo">Cerrar ciclo lectivo</button></section>`;
+}
+
+/* ---------- Acciones ---------- */
+function formCurso(c) {
+  openDlg(`<h2>${c ? 'Editar curso' : 'Nuevo curso'}</h2><label for="fNom">Curso</label><input id="fNom" value="${esc(c?.nombre || '')}" placeholder="Ej.: 2° B">
+  <label for="fMat">Materia</label><input id="fMat" value="${esc(c?.materia || '')}" placeholder="Ej.: Historia">
+  <div class="row" style="margin-top:16px"><button class="primary" id="fOk">Guardar</button><button id="fNo">Cancelar</button></div>`, el => {
+    el.querySelector('#fNom').focus(); el.querySelector('#fNo').onclick = closeDlg;
+    el.querySelector('#fOk').onclick = () => { const nombre = el.querySelector('#fNom').value.trim(); if (!nombre) return toast('Poné el nombre del curso'); const materia = el.querySelector('#fMat').value.trim();
+      if (c) Object.assign(c, {nombre, materia}); else { const nc = {id: uid(), nombre, materia, estudiantes: [], unidades: [], evaluaciones: [], notas: {}}; S.cursos.push(nc); view = {name: 'curso', cursoId: nc.id, tab: 'estudiantes'}; }
+      save(); closeDlg(); render(); };
+  });
+}
+function formEv(c, ev) {
+  const us = (c.unidades || []).map(u => u.n), maxU = Math.max(0, ...us, ...c.evaluaciones.flatMap(e => e.unidades));
+  const nums = us.length ? us : Array.from({length: Math.max(maxU, 6)}, (_, i) => i + 1);
+  const sig = 'Ev. ' + ((Math.max(0, ...c.evaluaciones.map(e => evNum(e.nombre) || 0))) + 1);
+  const e = ev || {nombre: sig, tipo: 'parcial', etapa: '', unidades: [], fecha: '', hora: ''};
+  openDlg(`<h2>${ev ? 'Editar evaluación' : 'Nueva evaluación'}</h2>
+  <label for="eNom">Nombre</label><input id="eNom" value="${esc(e.nombre)}">
+  <label for="eTipo">Tipo</label><select id="eTipo">${Object.entries(TIPOS).map(([k, l]) => `<option value="${k}" ${e.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  <label for="eEta">Etapa</label><input id="eEta" inputmode="numeric" value="${esc(e.etapa)}" placeholder="1 o 2" style="max-width:120px">
+  <label>Unidades que evalúa</label><div class="row" id="eUs">${nums.map(n => `<label class="check" style="margin:0 10px 0 0"><input type="checkbox" value="${n}" ${e.unidades.includes(n) ? 'checked' : ''}> ${n}${(c.unidades || []).find(u => u.n === n) ? '' : ''}</label>`).join('')}</div>
+  <p class="small muted" id="eHint">${(c.unidades || []).length ? '' : 'Todavía no cargaste el programa: se muestran números de unidad.'}</p>
+  <div class="row"><div style="flex:1"><label for="eFec">Fecha</label><input id="eFec" type="date" value="${esc(e.fecha)}"></div><div style="flex:1"><label for="eHor">Hora</label><input id="eHor" type="time" value="${esc(e.hora)}"></div></div>
+  <div class="row" style="margin-top:16px"><button class="primary" id="eOk">Guardar</button><button id="eNo">Cancelar</button></div>`, el => {
+    el.querySelector('#eNo').onclick = closeDlg;
+    const tipo = el.querySelector('#eTipo'), eta = el.querySelector('#eEta');
+    const autoUnits = () => { const t = tipo.value; if (ev) return; const pool = c.evaluaciones.filter(x => x.tipo === 'parcial' && (!eta.value || String(x.etapa) === eta.value.trim())); let set = new Set(t === 'integradora' ? pool.flatMap(x => x.unidades) : (t === 'coloquio' || t === 'mesa') ? c.evaluaciones.flatMap(x => x.unidades) : []); if (!set.size) return; el.querySelectorAll('#eUs input').forEach(i => i.checked = set.has(+i.value)); el.querySelector('#eHint').textContent = 'Marqué las unidades de las evaluaciones anteriores. Revisalas.'; };
+    tipo.onchange = autoUnits; eta.oninput = autoUnits;
+    el.querySelector('#eOk').onclick = () => {
+      const d = {nombre: el.querySelector('#eNom').value.trim() || sig, tipo: tipo.value, etapa: eta.value.trim(), unidades: [...el.querySelectorAll('#eUs input:checked')].map(i => +i.value), fecha: el.querySelector('#eFec').value, hora: el.querySelector('#eHor').value};
+      if (ev) Object.assign(ev, d); else c.evaluaciones.push({id: uid(), ...d});
+      save(); closeDlg(); render();
+    };
+  });
+}
+function pegarNotas(c) {
+  openDlg(`<h2>Pegar notas desde una planilla</h2><p class="small muted">Copiá la planilla completa con los encabezados (por ejemplo: Estudiante, Ev. 5, R 5, Ev. 6…) y pegala acá. La app reconoce a cada estudiante aunque falten tildes o un segundo nombre.</p>
+  <textarea id="pTxt" placeholder="N°&#9;Estudiante&#9;Ev. 5&#9;R 5"></textarea><div class="row" style="margin-top:10px"><button class="primary" id="pAn">Revisar</button><button id="pNo">Cancelar</button></div><div id="pRes"></div>`, el => {
+    el.querySelector('#pNo').onclick = closeDlg;
+    el.querySelector('#pAn').onclick = () => {
+      const rows = el.querySelector('#pTxt').value.split(/\r?\n/).map(l => l.split('\t').map(x => x.trim())).filter(r => r.some(Boolean));
+      const hi = rows.findIndex(r => r.some(x => /^(ev|eval|evaluaci)/i.test(x)) || r.some(x => /estudiante|nombre|alumno/i.test(x)));
+      if (hi < 0) { el.querySelector('#pRes').innerHTML = '<div class="hint">No encontré encabezados como "Ev. 1" o "R 1". Copiá también la primera fila de la planilla.</div>'; return; }
+      const head = rows[hi]; let nameCol = head.findIndex(x => /estudiante|nombre|alumno/i.test(x));
+      const cols = []; head.forEach((h, j) => { let m; if ((m = h.match(/^\s*(?:r|rec(?:up(?:eratorio)?)?)\.?\s*(\d+)\s*$/i))) cols.push({j, n: +m[1], k: 'recup'}); else if ((m = h.match(/^\s*ev(?:al(?:uaci[oó]n)?)?\.?\s*(\d+)/i))) cols.push({j, n: +m[1], k: 'nota'}); });
+      const data = rows.slice(hi + 1).map(r => { if (nameCol < 0) nameCol = r.findIndex(x => /[a-z]/i.test(x) && !/^\d+$/.test(x)); return {name: r[nameCol] || '', r}; }).filter(x => x.name && /[a-z]/i.test(x.name));
+      const faltan = [...new Set(cols.map(x => x.n))].filter(n => !c.evaluaciones.some(e => evNum(e.nombre) === n));
+      const ests = c.estudiantes;
+      const plan = data.map(d => { const m = bestMatch(d.name, ests); return {...d, est: m.score >= 0.4 ? m.est : null, dudoso: m.score >= 0.4 && m.score < 0.66}; });
+      el.querySelector('#pRes').innerHTML = `<h3 style="margin-top:16px">${plan.length} filas · ${cols.length} columnas de notas</h3>
+      ${faltan.length ? `<div class="hint">No existen en este curso: ${faltan.map(n => 'Ev. ' + n).join(', ')}. Se van a crear; después indicá qué unidades evalúan.</div>` : ''}
+      ${plan.some(p => p.dudoso || !p.est) ? '<p class="small">Revisá las filas marcadas en amarillo.</p>' : ''}
+      <div class="scroll"><table><thead><tr><th>En la planilla</th><th>Estudiante de la libreta</th></tr></thead><tbody>${plan.map((p, i) => `<tr class="${p.dudoso || !p.est ? 'dudoso' : ''}"><td>${esc(p.name)}</td><td><select data-i="${i}"><option value="__skip">No importar</option><option value="__new" ${!p.est && !ests.length ? 'selected' : ''}>Agregar como estudiante nuevo</option>${ests.map(s => `<option value="${s.id}" ${p.est === s ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="pOk">Importar notas</button></div>`;
+      el.querySelector('#pOk').onclick = () => {
+        for (const n of faltan) c.evaluaciones.push({id: uid(), nombre: 'Ev. ' + n, tipo: 'parcial', etapa: '', unidades: [], fecha: '', hora: ''});
+        let cnt = 0;
+        el.querySelectorAll('#pRes select').forEach(sel => { const p = plan[+sel.dataset.i]; let id = sel.value; if (id === '__skip') return; if (id === '__new') { const ne = {id: uid(), nombre: p.name, activo: true}; c.estudiantes.push(ne); id = ne.id; }
+          for (const col of cols) { const v = p.r[col.j]; if (v === undefined || v === '') continue; const ev = c.evaluaciones.find(e => evNum(e.nombre) === col.n); c.notas[ev.id] = c.notas[ev.id] || {}; const cell = c.notas[ev.id][id] = c.notas[ev.id][id] || {}; cell[col.k] = v; cnt++; } });
+        save(); closeDlg(); render(); toast(`${cnt} notas importadas`);
+      };
+    };
+  });
+}
+function informeCurso(c, detalle) { const head = `${c.nombre}${c.materia ? ' — ' + c.materia : ''}${S.ajustes.docente ? ' — Prof. ' + S.ajustes.docente : ''}\nContenidos adeudados al ${fmtFecha(hoyISO())}\n\n`; const deben = activos(c).filter(st => situacion(c, st).debe.length); return head + (deben.length ? deben.map(st => informe(c, st, detalle)).join('\n') : 'Ningún estudiante adeuda contenidos.\n'); }
+async function exportExcel(c) {
+  try { await loadScript('lib/xlsx.full.min.js'); } catch (e) { return toast(e.message); }
+  const rows = [['Estudiante', 'Situación', 'Unidades adeudadas', 'Evaluaciones', 'Contenidos']];
+  for (const st of activos(c)) { const s = situacion(c, st); rows.push([st.nombre, s.libero ? 'Aprobó en ' + s.libero : s.debe.length ? 'Adeuda' : 'No adeuda', s.debe.map(d => `Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + d.unidad.titulo : ''}`).join('\n'), [...new Set(s.debe.flatMap(d => d.evs))].join(', '), s.debe.flatMap(d => d.unidad.contenidos).join('\n')]); }
+  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{wch: 34}, {wch: 14}, {wch: 50}, {wch: 18}, {wch: 70}];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, c.nombre.replace(/[\\\/?*\[\]:]/g, '').slice(0, 30) || 'Curso');
+  download(`Adeudados ${c.nombre} ${c.materia || ''}.xlsx`.replace(/\s+/g, ' '), new Blob([XLSX.write(wb, {bookType: 'xlsx', type: 'array'})], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+function imprimir(c, detalle) {
+  $('#print').innerHTML = `<h1>${esc(c.nombre)} ${esc(c.materia || '')}</h1><p>Contenidos adeudados al ${fmtFecha(hoyISO())}${S.ajustes.docente ? ' · Prof. ' + esc(S.ajustes.docente) : ''}</p>` + activos(c).map(st => ({st, s: situacion(c, st)})).filter(x => x.s.debe.length).map(({st, s}) => `<h2>${esc(st.nombre)}</h2><ul>${s.debe.map(d => `<li><b>Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + esc(d.unidad.titulo) : ''}</b> (${esc(d.evs.join(', '))})${detalle ? `<ul>${d.unidad.contenidos.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>`).join('');
+  if (inFrame) toast('Dentro de Claude no se puede imprimir: funciona en la app instalada.');
+  try { window.print(); } catch (e) {}
+}
+function backupBlob() { return new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'}); }
+function restaurar(txt) { try { const d = JSON.parse(txt); if (!d || !Array.isArray(d.cursos)) throw 0; confirmar('Se reemplaza todo lo que hay en esta libreta por la copia.', 'Restaurar', () => { S = d; S.ajustes = Object.assign(EMPTY().ajustes, S.ajustes || {}); save(); go('home'); toast('Copia restaurada'); }, true); } catch (e) { toast('Ese texto no es una copia válida de la libreta'); } }
+function ejemplo() {
+  const nombres = ['Arias, Lucía Belén', 'Bustos, Tomás', 'Castro Molina, Julieta', 'Domínguez, Bruno Ezequiel', 'Ferreyra, Camila', 'Godoy, Matías Nahuel', 'Herrera, Sofía Abril', 'Ledesma, Joaquín', 'Moyano Ríos, Valentina', 'Quiroga, Lautaro'];
+  const c = {id: uid(), nombre: '3° A (ejemplo)', materia: 'Historia', estudiantes: nombres.map(n => ({id: uid(), nombre: n, activo: true})), notas: {},
+    unidades: [{n: 1, titulo: 'Revolución de Mayo', contenidos: ['Crisis de la monarquía española', 'Cabildo abierto y Primera Junta']}, {n: 2, titulo: 'Guerras de independencia', contenidos: ['Campañas militares', 'Congreso de Tucumán']}, {n: 3, titulo: 'Autonomías provinciales', contenidos: ['Caudillos', 'Pactos interprovinciales']}, {n: 4, titulo: 'Organización nacional', contenidos: ['Constitución de 1853', 'Conflicto Buenos Aires–Confederación']}, {n: 5, titulo: 'Estado oligárquico', contenidos: ['Modelo agroexportador', 'Inmigración']}]};
+  const d = n => { const t = new Date(); t.setDate(t.getDate() + n); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const evs = [['Ev. 1', 'parcial', '1', [1], d(-90)], ['Ev. 2', 'parcial', '1', [2], d(-70)], ['Ev. 3', 'integradora', '1', [1, 2], d(-55)], ['Ev. 4', 'parcial', '2', [3], d(-35)], ['Ev. 5', 'parcial', '2', [4, 5], d(-15)], ['Coloquio', 'coloquio', '', [1, 2, 3, 4, 5], d(0)]];
+  c.evaluaciones = evs.map(([nombre, tipo, etapa, unidades, fecha]) => ({id: uid(), nombre, tipo, etapa, unidades, fecha, hora: tipo === 'coloquio' ? '13:30' : ''}));
+  const notas = [[8, 5, 7, 9, 6], [5, 6, 5, 4, 3], [9, 9, 10, 8, 9], [4, 8, 8, 7, 5], [7, 7, 7, 7, 7], [6, 5, 4, 5, 6], [10, 9, 9, 10, 9], [5, 7, 6, 8, 8], [8, 4, 7, 6, 7], [3, 6, 5, 6, 4]];
+  const recs = {1: {0: 7}, 7: {0: 7}};
+  c.estudiantes.forEach((st, i) => notas[i].forEach((v, j) => { const ev = c.evaluaciones[j]; c.notas[ev.id] = c.notas[ev.id] || {}; c.notas[ev.id][st.id] = {nota: String(v), recup: recs[i]?.[j] !== undefined ? String(recs[i][j]) : ''}; }));
+  S.cursos.push(c); save(); go('curso', c.id, 'adeudados'); toast('Curso de ejemplo creado. Los nombres son inventados.');
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
+  const a = b.dataset.a, c = curso();
+  const acts = {
+    nuevoCurso: () => formCurso(), ejemplo, editCurso: () => formCurso(c),
+    abrir: () => go('curso', b.dataset.id, b.dataset.tab), tab: () => { view.tab = b.dataset.tab; render(); },
+    delCurso: () => confirmar(`Se borra ${c.nombre} con todas sus notas.`, 'Borrar curso', () => { S.cursos = S.cursos.filter(x => x !== c); save(); go('home'); }, true),
+    leerLista: () => { const ns = parseLista($('#lista').value); if (!ns.length) return toast('No encontré nombres en lo que pegaste'); let add = 0, rep = 0; for (const n of ns) { if (c.estudiantes.some(s => nameScore(n, s.nombre) >= 0.9)) { rep++; continue; } c.estudiantes.push({id: uid(), nombre: n, activo: true}); add++; } c.estudiantes.sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')); save(); render(); toast(`${add} estudiantes agregados${rep ? ` · ${rep} ya estaban` : ''}`); },
+    renEst: () => { const st = c.estudiantes.find(s => s.id === b.dataset.id); openDlg(`<h2>Editar nombre</h2><input id="rn" value="${esc(st.nombre)}"><div class="row" style="margin-top:14px"><button class="primary" id="rOk">Guardar</button><button id="rNo">Cancelar</button></div>`, el => { el.querySelector('#rNo').onclick = closeDlg; el.querySelector('#rOk').onclick = () => { st.nombre = el.querySelector('#rn').value.trim() || st.nombre; save(); closeDlg(); render(); }; }); },
+    delEst: () => { const st = c.estudiantes.find(s => s.id === b.dataset.id); confirmar(`Se quita a ${st.nombre} y sus notas. Si solo dejó de venir, mejor marcá "Ya no asiste".`, 'Quitar', () => { c.estudiantes = c.estudiantes.filter(s => s !== st); Object.values(c.notas).forEach(m => delete m[st.id]); save(); render(); }, true); },
+    guardarProg: () => { const u = parseProgramaLineas($('#progTxt').value.split(/\r?\n/)); if (!u.length) return toast('No encontré unidades. Cada una tiene que empezar con "Unidad 1:"'); c.unidades = u; save(); render(); toast(`${u.length} unidades guardadas`); },
+    nuevaEv: () => formEv(c), editEv: () => formEv(c, c.evaluaciones.find(x => x.id === b.dataset.id)),
+    delEv: () => { const ev = c.evaluaciones.find(x => x.id === b.dataset.id); confirmar(`Se borra ${ev.nombre} y sus notas.`, 'Borrar', () => { c.evaluaciones = c.evaluaciones.filter(x => x !== ev); delete c.notas[ev.id]; save(); render(); }, true); },
+    pegarNotas: () => pegarNotas(c),
+    copiarEst: () => copyText(informe(c, c.estudiantes.find(s => s.id === b.dataset.id), !!view.detalle)),
+    copiarCurso: () => copyText(informeCurso(c, !!view.detalle)), excel: () => exportExcel(c), imprimir: () => imprimir(c, !!view.detalle),
+    guardarAjustes: () => { Object.assign(S.ajustes, {docente: $('#aDoc').value.trim(), aprueba: num($('#aMin').value) || 7, reglaIntegradora: $('#aInt').checked, coloquioLibera: $('#aCol').checked}); save(); toast('Ajustes guardados'); },
+    backup: () => download(`libreta-copia-${hoyISO()}.json`, backupBlob()), backupCopiar: () => copyText(JSON.stringify(S)),
+    restPegar: () => openDlg('<h2>Restaurar copia</h2><textarea id="rTxt" placeholder="Pegá acá el texto de la copia"></textarea><div class="row" style="margin-top:12px"><button class="primary" id="rOk">Restaurar</button><button id="rNo">Cancelar</button></div>', el => { el.querySelector('#rNo').onclick = closeDlg; el.querySelector('#rOk').onclick = () => { const t = el.querySelector('#rTxt').value; closeDlg(); restaurar(t); }; }),
+    cerrarCiclo: () => openDlg(`<h2>Cerrar el ciclo lectivo</h2><p>Primero se descarga una copia completa. Después se borran estudiantes, notas y fechas de todos los cursos.</p>
+      <label class="check"><input type="checkbox" id="kProg" checked> Conservar cursos, programas y evaluaciones (sin fechas) como base del año siguiente</label>
+      <div class="row" style="margin-top:14px"><button class="danger" id="kOk">Descargar copia y cerrar</button><button id="kNo">Cancelar</button></div>`, el => { el.querySelector('#kNo').onclick = closeDlg; el.querySelector('#kOk').onclick = () => { download(`libreta-ciclo-${new Date().getFullYear()}.json`, backupBlob()); if (el.querySelector('#kProg').checked) S.cursos.forEach(c => { c.estudiantes = []; c.notas = {}; c.evaluaciones.forEach(e => { e.fecha = ''; e.hora = ''; }); }); else S.cursos = []; save(); closeDlg(); go('home'); toast('Ciclo cerrado. ¡Buen descanso!'); }; })
+  };
+  acts[a] && acts[a]();
+});
+document.addEventListener('change', async e => {
+  const t = e.target, c = curso();
+  if (t.dataset.a === 'baja') { const st = c.estudiantes.find(s => s.id === t.dataset.id); st.activo = !t.checked; save(); render(); }
+  else if (t.dataset.ev) { const m = c.notas[t.dataset.ev] = c.notas[t.dataset.ev] || {}; const cell = m[t.dataset.st] = m[t.dataset.st] || {}; cell[t.dataset.k] = t.value.trim().toUpperCase() === 'A' ? 'A' : t.value.trim(); const n = num(cell[t.dataset.k]); t.classList.toggle('fail', n !== null && n < (+S.ajustes.aprueba || 7)); save(); }
+  else if (t.id === 'filtro') { view.filtro = t.value; render(); }
+  else if (t.id === 'detalle') { view.detalle = t.checked; render(); }
+  else if (t.id === 'fileProg' && t.files[0]) { $('#progInfo').textContent = 'Leyendo el archivo…'; try { const u = await leerArchivoPrograma(t.files[0]); if (!u.length) { $('#progInfo').textContent = 'No encontré unidades en el archivo. Podés escribirlas a mano.'; return; } $('#progTxt').value = unitsToText(u); $('#progInfo').textContent = `Encontré ${u.length} unidades. Revisalas y tocá Guardar.`; } catch (err) { $('#progInfo').textContent = 'No se pudo leer: ' + err.message; } }
+  else if (t.id === 'restFile' && t.files[0]) restaurar(await t.files[0].text());
+});
+$('#goHome').onclick = () => go('home'); $('#navHome').onclick = () => go('home'); $('#navAjustes').onclick = () => go('ajustes');
+let deferred; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('#btnInstall').hidden = false; });
+$('#btnInstall').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('#btnInstall').hidden = true; };
+if ('serviceWorker' in navigator && !inFrame) navigator.serviceWorker.register('sw.js').catch(() => {});
+render();
+}
+</script>
+</body>
+</html>
