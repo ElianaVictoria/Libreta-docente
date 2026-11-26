@@ -311,7 +311,7 @@ function tPrograma(c) {
 
 function tEvaluaciones(c) {
   const evs = ordenarEvs(c);
-  return `<div class="row" style="justify-content:space-between"><h2>Evaluaciones</h2><button class="primary" data-a="nuevaEv">+ Agregar evaluación</button></div>
+  return `<div class="row" style="justify-content:space-between"><h2>Evaluaciones</h2><div class="row"><button data-a="importCrono">Importar fechas de un cronograma</button><button class="primary" data-a="nuevaEv">+ Agregar evaluación</button></div></div>
   <p class="small muted">Cada evaluación indica qué unidades evalúa. Así la app sabe qué contenidos debe quien la desaprueba${S.ajustes.reglaIntegradora ? ', y que aprobar la integradora aprueba los contenidos de su etapa' : ''}.</p>
   ${evs.length ? `<div class="scroll"><table><thead><tr><th>Evaluación</th><th>Tipo</th><th class="num">Etapa</th><th>Unidades</th><th>Fecha</th><th></th></tr></thead><tbody>${evs.map(e => `<tr><td><b>${esc(e.nombre)}</b></td><td>${esc(TIPOS[e.tipo])}</td><td class="num">${esc(e.etapa || '–')}</td><td>${e.unidades.join(', ') || '<span class="pill red">sin unidades</span>'}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)} ${esc(e.hora || '')}</td><td style="white-space:nowrap"><button class="link" data-a="editEv" data-id="${e.id}">Editar</button><button class="link" data-a="delEv" data-id="${e.id}">Borrar</button>${calLink(c, e)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Todavía no hay evaluaciones.</p>'}`;
 }
