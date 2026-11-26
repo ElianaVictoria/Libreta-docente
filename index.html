@@ -190,9 +190,10 @@ async function leerArchivoPrograma(file) {
     const pdfjs = await loadPdf();
     const doc = await pdfjs.getDocument({data: buf}).promise; const lines = [];
     for (let p = 1; p <= doc.numPages; p++) {
-      const items = (await (await doc.getPage(p)).getTextContent()).items.filter(i => i.str.trim());
-      const rows = new Map(); for (const it of items) { const y = Math.round(it.transform[5] / 3); if (!rows.has(y)) rows.set(y, []); rows.get(y).push(it); }
-      const pl = [...rows.keys()].sort((a, b) => b - a).map(y => { const r = rows.get(y).sort((a, b) => a.transform[4] - b.transform[4]); const last = r[r.length - 1]; return {t: r.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim(), right: last.transform[4] + (last.width || 0)}; });
+      const page = await doc.getPage(p), vp = page.getViewport({scale: 1});
+      const items = (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => { const t = pdfjs.Util.transform(vp.transform, i.transform); return {str: i.str, x: t[4], y: t[5], width: i.width}; });
+      const rows = new Map(); for (const it of items) { const y = Math.round(it.y / 3); if (!rows.has(y)) rows.set(y, []); rows.get(y).push(it); }
+      const pl = [...rows.keys()].sort((a, b) => a - b).map(y => { const r = rows.get(y).sort((a, b) => a.x - b.x); const last = r[r.length - 1]; return {t: r.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim(), right: last.x + (last.width || 0)}; });
       const maxR = Math.max(...pl.map(l => l.right));
       // Une los renglones que el PDF cortó por llegar al margen.
       for (let i = 0; i < pl.length; i++) { const prev = lines.length ? pl[i - 1] : null; if (prev && prev.right >= maxR * 0.8 && !/[.:;]$/.test(prev.t) && !UNIT_RE.test(pl[i].t) && !STOP_RE.test(norm(pl[i].t))) lines[lines.length - 1] += ' ' + pl[i].t; else lines.push(pl[i].t); }
@@ -314,11 +315,46 @@ function tEvaluaciones(c) {
   ${evs.length ? `<div class="scroll"><table><thead><tr><th>Evaluación</th><th>Tipo</th><th class="num">Etapa</th><th>Unidades</th><th>Fecha</th><th></th></tr></thead><tbody>${evs.map(e => `<tr><td><b>${esc(e.nombre)}</b></td><td>${esc(TIPOS[e.tipo])}</td><td class="num">${esc(e.etapa || '–')}</td><td>${e.unidades.join(', ') || '<span class="pill red">sin unidades</span>'}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)} ${esc(e.hora || '')}</td><td style="white-space:nowrap"><button class="link" data-a="editEv" data-id="${e.id}">Editar</button><button class="link" data-a="delEv" data-id="${e.id}">Borrar</button>${calLink(c, e)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Todavía no hay evaluaciones.</p>'}`;
 }
 
+/* Integral aprobada: recuperatorios que quedan por cargar en las evaluaciones desaprobadas de esa etapa. */
+function pendientesRecup(c, soloEst) {
+  if (!S.ajustes.reglaIntegradora) return [];
+  const min = +S.ajustes.aprueba || 7, out = [];
+  const cel = (e, st) => (c.notas[e.id] || {})[st.id] || {};
+  const ok = (e, st) => (num(cel(e, st).nota) ?? -1) >= min || (num(cel(e, st).recup) ?? -1) >= min;
+  for (const integ of c.evaluaciones.filter(e => e.tipo === 'integradora' && e.etapa)) {
+    const parc = c.evaluaciones.filter(e => e.tipo === 'parcial' && String(e.etapa) === String(integ.etapa));
+    for (const st of activos(c)) {
+      if (soloEst && st.id !== soloEst) continue;
+      if (!ok(integ, st)) continue;
+      for (const e of parc) { const v = cel(e, st); if (num(v.nota) !== null && num(v.nota) < min && num(v.recup) === null) out.push({st, e, integ, nota: v.nota}); }
+    }
+  }
+  return out;
+}
+function dlgRecups(c, items) {
+  const sug = S.ajustes.ultimaRecup ?? '';
+  openDlg(`<h2>Recuperatorios por integral aprobada</h2>
+  <p class="small muted">${new Set(items.map(i => i.st.id)).size === 1 ? 'Este estudiante aprobó la integral, así que recupera' : 'Estos estudiantes aprobaron la integral, así que recuperan'} las evaluaciones desaprobadas de esa etapa. Poné la nota que corresponda en cada recuperatorio.</p>
+  ${items.length > 1 ? `<div class="row"><input id="rTodos" inputmode="decimal" placeholder="Nota" value="${esc(sug)}" style="max-width:110px"><button id="rAplicar">Poner esta nota en todos</button></div>` : ''}
+  <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Estudiante</th><th>Evaluación</th><th class="num">Nota</th><th class="num">Recup.</th></tr></thead><tbody>
+  ${items.map((it, i) => `<tr><td>${esc(it.st.nombre)}</td><td>${esc(it.e.nombre)} <span class="small muted">(aprobó ${esc(it.integ.nombre)})</span></td><td class="num">${esc(it.nota)}</td><td class="num"><input data-r="${i}" inputmode="decimal" value="${esc(sug)}" style="width:70px;text-align:center" aria-label="Recuperatorio ${esc(it.e.nombre)} de ${esc(it.st.nombre)}"></td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="row" style="margin-top:14px"><button class="primary" id="rGuardar">Guardar recuperatorios</button><button id="rLuego">Ahora no</button></div>`, el => {
+    el.querySelector('#rLuego').onclick = () => { closeDlg(); render(); };
+    const ap = el.querySelector('#rAplicar'); if (ap) ap.onclick = () => { const v = el.querySelector('#rTodos').value; el.querySelectorAll('[data-r]').forEach(i => i.value = v); };
+    el.querySelector('#rGuardar').onclick = () => { let n = 0, last = null;
+      el.querySelectorAll('[data-r]').forEach(inp => { const v = inp.value.trim(); if (!v) return; const it = items[+inp.dataset.r]; c.notas[it.e.id] = c.notas[it.e.id] || {}; const cell = c.notas[it.e.id][it.st.id] = c.notas[it.e.id][it.st.id] || {}; cell.recup = v; n++; last = v; });
+      if (last !== null) S.ajustes.ultimaRecup = last; save(); closeDlg(); render(); toast(n ? `${n} recuperatorios cargados` : 'No se cargó ningún recuperatorio'); };
+  });
+}
 function tNotas(c) {
   const evs = ordenarEvs(c), ests = activos(c), min = +S.ajustes.aprueba || 7;
-  if (!ests.length || !evs.length) return `<h2>Notas</h2><p class="muted">Primero cargá ${!ests.length ? 'la lista de estudiantes' : 'las evaluaciones'}.</p><button data-a="pegarNotas">Pegar notas desde una planilla</button>`;
-  return `<div class="row" style="justify-content:space-between"><h2>Notas</h2><button data-a="pegarNotas">Pegar desde una planilla</button></div>
+  if (!ests.length || !evs.length) return `<h2>Notas</h2><p class="muted">Podés importar el listado de calificaciones de CiDi o una planilla: la app crea los estudiantes y las evaluaciones que falten. También podés cargar primero ${!ests.length ? 'la lista' : 'las evaluaciones'} y escribir las notas a mano.</p><button class="primary" data-a="pegarNotas">Importar notas (CiDi, Excel o pegar)</button>`;
+  return `<div class="row" style="justify-content:space-between"><h2>Notas</h2><button data-a="pegarNotas">Importar notas (CiDi, Excel o pegar)</button></div>
   <p class="small muted">"R" es el recuperatorio. Se guarda solo, al salir de cada casillero. Para ausentes escribí A.</p>
+  ${(() => { const pend = pendientesRecup(c); const sinEtapa = c.evaluaciones.some(e => e.tipo === 'integradora') && c.evaluaciones.some(e => (e.tipo === 'integradora' || e.tipo === 'parcial') && !e.etapa); const sinInt = !c.evaluaciones.some(e => e.tipo === 'integradora');
+    return (pend.length ? `<div class="hint row" style="justify-content:space-between"><span><b>${new Set(pend.map(p => p.st.id)).size}</b> estudiantes aprobaron la integral y tienen ${pend.length} recuperatorios sin cargar.</span><button data-a="recupsPend">Cargar recuperatorios</button></div>` : '')
+      + (sinEtapa ? '<div class="hint">Para aplicar la regla de la integral, indicá la etapa de cada evaluación en la pestaña Evaluaciones.</div>' : sinInt && c.evaluaciones.length > 2 ? '<div class="hint">Si alguna evaluación es integral, marcala como "Integradora" en la pestaña Evaluaciones.</div>' : ''); })()}
   <div class="scroll"><table class="notas"><thead><tr><th>Estudiante</th>${evs.map(e => `<th class="num">${esc(e.nombre)}</th><th class="num">R</th>`).join('')}</tr></thead><tbody>
   ${ests.map(st => `<tr><td>${esc(st.nombre)}</td>${evs.map(e => { const v = (c.notas[e.id] || {})[st.id] || {}; return ['nota', 'recup'].map(k => { const n = num(v[k]); return `<td class="num"><input inputmode="decimal" data-ev="${e.id}" data-st="${st.id}" data-k="${k}" value="${esc(v[k] ?? '')}" class="${n !== null && n < min ? 'fail' : ''}" aria-label="${esc(e.nombre)} ${k === 'recup' ? 'recuperatorio' : ''} de ${esc(st.nombre)}"></td>`; }).join(''); }).join('')}</tr>`).join('')}
   </tbody></table></div>`;
@@ -378,7 +414,7 @@ function formEv(c, ev) {
   <div class="row" style="margin-top:16px"><button class="primary" id="eOk">Guardar</button><button id="eNo">Cancelar</button></div>`, el => {
     el.querySelector('#eNo').onclick = closeDlg;
     const tipo = el.querySelector('#eTipo'), eta = el.querySelector('#eEta');
-    const autoUnits = () => { const t = tipo.value; if (ev) return; const pool = c.evaluaciones.filter(x => x.tipo === 'parcial' && (!eta.value || String(x.etapa) === eta.value.trim())); let set = new Set(t === 'integradora' ? pool.flatMap(x => x.unidades) : (t === 'coloquio' || t === 'mesa') ? c.evaluaciones.flatMap(x => x.unidades) : []); if (!set.size) return; el.querySelectorAll('#eUs input').forEach(i => i.checked = set.has(+i.value)); el.querySelector('#eHint').textContent = 'Marqué las unidades de las evaluaciones anteriores. Revisalas.'; };
+    const autoUnits = () => { const t = tipo.value; if (ev && el.querySelector('#eUs input:checked')) return; const pool = c.evaluaciones.filter(x => x.tipo === 'parcial' && (!eta.value || String(x.etapa) === eta.value.trim())); let set = new Set(t === 'integradora' ? pool.flatMap(x => x.unidades) : (t === 'coloquio' || t === 'mesa') ? c.evaluaciones.flatMap(x => x.unidades) : []); if (!set.size) return; el.querySelectorAll('#eUs input').forEach(i => i.checked = set.has(+i.value)); el.querySelector('#eHint').textContent = 'Marqué las unidades de las evaluaciones anteriores. Revisalas.'; };
     tipo.onchange = autoUnits; eta.oninput = autoUnits;
     el.querySelector('#eOk').onclick = () => {
       const d = {nombre: el.querySelector('#eNom').value.trim() || sig, tipo: tipo.value, etapa: eta.value.trim(), unidades: [...el.querySelectorAll('#eUs input:checked')].map(i => +i.value), fecha: el.querySelector('#eFec').value, hora: el.querySelector('#eHor').value};
@@ -387,33 +423,82 @@ function formEv(c, ev) {
     };
   });
 }
+/* Lee el PDF "Listado de calificaciones" que exporta Gestión Estudiantes (CiDi) y lo pasa a una tabla con tabulaciones. */
+async function cidiPdfATabla(buf) {
+  const pdfjs = await loadPdf(); const doc = await pdfjs.getDocument({data: buf}).promise;
+  let header = null; const out = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p), vp = page.getViewport({scale: 1});
+    const its = (await page.getTextContent()).items.map(i => { const t = pdfjs.Util.transform(vp.transform, i.transform); return {s: i.str.trim(), x: t[4], y: t[5], w: i.width}; }).filter(i => i.s);
+    const est = its.find(i => /^estudiantes$/i.test(i.s)); const ns = its.filter(i => i.s === 'N');
+    if (!est || !ns.length) continue;
+    const ny = ns.map(n => n.y).sort((a, b) => a - b)[Math.floor(ns.length / 2)];
+    const nx = ns.filter(n => Math.abs(n.y - ny) < 3).map(n => n.x).sort((a, b) => a - b);
+    const band = its.filter(i => i.y < ny - 2 && i.y > ny - 30);
+    const cols = nx.map((x, i) => { const end = nx[i + 1] ?? x + 32; return {x, end, label: band.filter(b => b.x >= x - 2 && b.x < end - 2).sort((a, b) => a.x - b.x).map(b => b.s).join('').replace(/\s/g, '')}; });
+    const last = cols[cols.length - 1].end, cs = its.filter(b => b.x > last - 8 && b.y < ny + 4 && /^coloq/i.test(b.s)).map(b => b.x).sort((a, b) => a - b), fin = its.find(b => b.x > last && b.y < ny + 4 && /^(prom|final)/i.test(b.s));
+    const extra = []; if (cs[0] !== undefined) extra.push({x: cs[0] - 8, label: 'Coloquio diciembre'}); if (cs[1] !== undefined) extra.push({x: cs[1] - 8, label: 'Coloquio febrero'}); if (fin) extra.push({x: fin.x - 4, label: 'Final'});
+    if (!header) { header = ['Estudiante']; for (const c of cols) { const m = c.label.match(/^Eval?(\d+)/i); if (m) header.push('Ev. ' + m[1], 'R ' + m[1]); else header.push(c.label, 'R ' + c.label); } extra.forEach(e => header.push(e.label)); }
+    const firstX = nx[0], body = its.filter(i => i.y > ny + 4);
+    const names = body.filter(i => i.x < firstX - 10); const rows = [];
+    for (const n of names.sort((a, b) => a.y - b.y || a.x - b.x)) { let r = rows.find(r => Math.abs(r.y - n.y) < 4); if (!r) rows.push(r = {y: n.y, name: [], cells: {}}); r.name.push(n.s); }
+    for (const v of body.filter(i => i.x >= firstX - 6 && /^\d+([.,]\d+)?$/.test(i.s))) {
+      const r = rows.reduce((b, r) => Math.abs(r.y - v.y) < Math.abs((b?.y ?? 1e9) - v.y) ? r : b, null); if (!r || Math.abs(r.y - v.y) > 7) continue;
+      const cx = v.x + (v.w || 0) / 2;
+      const ex = [...extra].reverse().find(e => cx >= e.x); if (ex) { r.cells[ex.label] = v.s; continue; }
+      const ci = cols.findIndex(c => cx >= c.x - 4 && cx < c.end - 4); if (ci < 0) continue;
+      const head = header[1 + ci * 2], off = cx - cols[ci].x;
+      if (off < 8) r.cells[head] = v.s; else r.cells[header[2 + ci * 2]] = v.s;
+    }
+    for (const r of rows) out.push([r.name.join(' '), ...header.slice(1).map(h => r.cells[h] || '')]);
+  }
+  if (!header) throw new Error('El PDF no parece un listado de calificaciones de CiDi.');
+  return [header, ...out].map(r => r.join('\t')).join('\n');
+}
+async function archivoATabla(file) {
+  const n = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (n.endsWith('.pdf')) return cidiPdfATabla(buf);
+  if (/\.(xlsx|xls|ods|csv)$/.test(n)) { await loadScript('lib/xlsx.full.min.js'); const wb = XLSX.read(buf, {type: 'array'}); return XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], {FS: '\t', blankrows: false}); }
+  if (n.endsWith('.txt') || n.endsWith('.tsv')) return new TextDecoder().decode(buf);
+  throw new Error('Usá el PDF exportado de CiDi, un Excel o un CSV.');
+}
 function pegarNotas(c) {
-  openDlg(`<h2>Pegar notas desde una planilla</h2><p class="small muted">Copiá la planilla completa con los encabezados (por ejemplo: Estudiante, Ev. 5, R 5, Ev. 6…) y pegala acá. La app reconoce a cada estudiante aunque falten tildes o un segundo nombre.</p>
-  <textarea id="pTxt" placeholder="N°&#9;Estudiante&#9;Ev. 5&#9;R 5"></textarea><div class="row" style="margin-top:10px"><button class="primary" id="pAn">Revisar</button><button id="pNo">Cancelar</button></div><div id="pRes"></div>`, el => {
+  openDlg(`<h2>Importar notas</h2>
+  <label for="pFile">Subí un archivo</label><p class="small muted" style="margin:0 0 6px">El PDF "Listado de calificaciones" que exporta Gestión Estudiantes (CiDi), o una planilla de Excel o CSV.</p>
+  <input type="file" id="pFile" accept=".pdf,.xlsx,.xls,.ods,.csv,.txt">
+  <label for="pTxt">O pegá la planilla</label><p class="small muted" style="margin:0 0 6px">Copiala completa, con los encabezados (Estudiante, Ev. 5, R 5…). La app reconoce a cada estudiante aunque falten tildes o un segundo nombre.</p>
+  <textarea id="pTxt" placeholder="N°&#9;Estudiante&#9;Ev. 5&#9;R 5"></textarea><div class="row" style="margin-top:10px"><button class="primary" id="pAn">Revisar</button><button id="pNo">Cancelar</button><span class="small muted" id="pInfo"></span></div><div id="pRes"></div>`, el => {
     el.querySelector('#pNo').onclick = closeDlg;
-    el.querySelector('#pAn').onclick = () => {
+    el.querySelector('#pFile').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const info = el.querySelector('#pInfo'); info.textContent = 'Leyendo el archivo…'; try { el.querySelector('#pTxt').value = await archivoATabla(f); info.textContent = ''; analizar(); } catch (err) { info.textContent = 'No se pudo leer: ' + err.message; } };
+    const analizar = () => {
       const rows = el.querySelector('#pTxt').value.split(/\r?\n/).map(l => l.split('\t').map(x => x.trim())).filter(r => r.some(Boolean));
       const hi = rows.findIndex(r => r.some(x => /^(ev|eval|evaluaci)/i.test(x)) || r.some(x => /estudiante|nombre|alumno/i.test(x)));
       if (hi < 0) { el.querySelector('#pRes').innerHTML = '<div class="hint">No encontré encabezados como "Ev. 1" o "R 1". Copiá también la primera fila de la planilla.</div>'; return; }
       const head = rows[hi]; let nameCol = head.findIndex(x => /estudiante|nombre|alumno/i.test(x));
-      const cols = []; head.forEach((h, j) => { let m; if ((m = h.match(/^\s*(?:r|rec(?:up(?:eratorio)?)?)\.?\s*(\d+)\s*$/i))) cols.push({j, n: +m[1], k: 'recup'}); else if ((m = h.match(/^\s*ev(?:al(?:uaci[oó]n)?)?\.?\s*(\d+)/i))) cols.push({j, n: +m[1], k: 'nota'}); });
+      const cols = []; head.forEach((h, j) => { let m; if ((m = h.match(/^\s*(?:r|rec(?:up(?:eratorio)?)?)\.?\s*(\d+)\s*$/i))) cols.push({j, n: +m[1], k: 'recup'}); else if ((m = h.match(/^\s*ev(?:al(?:uaci[oó]n)?)?\.?\s*(\d+)/i))) cols.push({j, n: +m[1], k: 'nota'}); else if (/^coloquio/i.test(h)) cols.push({j, nombre: h.trim(), k: 'nota'}); });
       const data = rows.slice(hi + 1).map(r => { if (nameCol < 0) nameCol = r.findIndex(x => /[a-z]/i.test(x) && !/^\d+$/.test(x)); return {name: r[nameCol] || '', r}; }).filter(x => x.name && /[a-z]/i.test(x.name));
-      const faltan = [...new Set(cols.map(x => x.n))].filter(n => !c.evaluaciones.some(e => evNum(e.nombre) === n));
+      const conDatos = cols.filter(col => data.some(d => d.r[col.j]));
+      const findEv = col => col.nombre ? c.evaluaciones.find(e => norm(e.nombre) === norm(col.nombre)) : c.evaluaciones.find(e => evNum(e.nombre) === col.n && e.tipo !== 'coloquio' && e.tipo !== 'mesa');
+      const faltan = [...new Map(conDatos.filter(col => !findEv(col)).map(col => [col.nombre || col.n, col])).values()];
       const ests = c.estudiantes;
       const plan = data.map(d => { const m = bestMatch(d.name, ests); return {...d, est: m.score >= 0.4 ? m.est : null, dudoso: m.score >= 0.4 && m.score < 0.66}; });
-      el.querySelector('#pRes').innerHTML = `<h3 style="margin-top:16px">${plan.length} filas · ${cols.length} columnas de notas</h3>
-      ${faltan.length ? `<div class="hint">No existen en este curso: ${faltan.map(n => 'Ev. ' + n).join(', ')}. Se van a crear; después indicá qué unidades evalúan.</div>` : ''}
-      ${plan.some(p => p.dudoso || !p.est) ? '<p class="small">Revisá las filas marcadas en amarillo.</p>' : ''}
-      <div class="scroll"><table><thead><tr><th>En la planilla</th><th>Estudiante de la libreta</th></tr></thead><tbody>${plan.map((p, i) => `<tr class="${p.dudoso || !p.est ? 'dudoso' : ''}"><td>${esc(p.name)}</td><td><select data-i="${i}"><option value="__skip">No importar</option><option value="__new" ${!p.est && !ests.length ? 'selected' : ''}>Agregar como estudiante nuevo</option>${ests.map(s => `<option value="${s.id}" ${p.est === s ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      const nNotas = conDatos.filter(x => x.k === 'nota').length;
+      el.querySelector('#pRes').innerHTML = `<h3 style="margin-top:16px">${plan.length} estudiantes · ${nNotas} evaluaciones con notas</h3>
+      ${faltan.length ? `<div class="hint">Se van a crear en este curso: ${faltan.map(f => f.nombre || 'Ev. ' + f.n).join(', ')}. Después indicá qué unidades evalúa cada una.</div>` : ''}
+      ${plan.some(p => p.dudoso || (!p.est && ests.length)) ? '<p class="small">Revisá las filas marcadas en amarillo.</p>' : ''}
+      <div class="scroll"><table><thead><tr><th>En el archivo</th><th>Estudiante de la libreta</th></tr></thead><tbody>${plan.map((p, i) => `<tr class="${p.dudoso || (!p.est && ests.length) ? 'dudoso' : ''}"><td>${esc(p.name)}</td><td><select data-i="${i}"><option value="__skip">No importar</option><option value="__new" ${!p.est && !ests.length ? 'selected' : ''}>Agregar como estudiante nuevo</option>${ests.map(s => `<option value="${s.id}" ${p.est === s ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="primary" id="pOk">Importar notas</button></div>`;
       el.querySelector('#pOk').onclick = () => {
-        for (const n of faltan) c.evaluaciones.push({id: uid(), nombre: 'Ev. ' + n, tipo: 'parcial', etapa: '', unidades: [], fecha: '', hora: ''});
+        const allU = (c.unidades || []).map(u => u.n);
+        for (const f of faltan) c.evaluaciones.push(f.nombre ? {id: uid(), nombre: f.nombre, tipo: 'coloquio', etapa: '', unidades: allU, fecha: '', hora: ''} : {id: uid(), nombre: 'Ev. ' + f.n, tipo: 'parcial', etapa: '', unidades: [], fecha: '', hora: ''});
         let cnt = 0;
-        el.querySelectorAll('#pRes select').forEach(sel => { const p = plan[+sel.dataset.i]; let id = sel.value; if (id === '__skip') return; if (id === '__new') { const ne = {id: uid(), nombre: p.name, activo: true}; c.estudiantes.push(ne); id = ne.id; }
-          for (const col of cols) { const v = p.r[col.j]; if (v === undefined || v === '') continue; const ev = c.evaluaciones.find(e => evNum(e.nombre) === col.n); c.notas[ev.id] = c.notas[ev.id] || {}; const cell = c.notas[ev.id][id] = c.notas[ev.id][id] || {}; cell[col.k] = v; cnt++; } });
-        save(); closeDlg(); render(); toast(`${cnt} notas importadas`);
+        el.querySelectorAll('#pRes select').forEach(sel => { const p = plan[+sel.dataset.i]; let id = sel.value; if (id === '__skip') return; if (id === '__new') { const nm = p.name === p.name.toUpperCase() ? p.name.toLowerCase().replace(/(^|[\s,(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : p.name; const ne = {id: uid(), nombre: nm, activo: true}; c.estudiantes.push(ne); id = ne.id; }
+          for (const col of conDatos) { const v = p.r[col.j]; if (v === undefined || v === '') continue; const ev = findEv(col); if (!ev) continue; c.notas[ev.id] = c.notas[ev.id] || {}; const cell = c.notas[ev.id][id] = c.notas[ev.id][id] || {}; cell[col.k] = v; cnt++; } });
+        c.estudiantes.sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+        save(); closeDlg(); view.tab = 'notas'; render(); toast(`${cnt} notas importadas`);
       };
     };
+    el.querySelector('#pAn').onclick = analizar;
   });
 }
 function informeCurso(c, detalle) { const head = `${c.nombre}${c.materia ? ' — ' + c.materia : ''}${S.ajustes.docente ? ' — Prof. ' + S.ajustes.docente : ''}\nContenidos adeudados al ${fmtFecha(hoyISO())}\n\n`; const deben = activos(c).filter(st => situacion(c, st).debe.length); return head + (deben.length ? deben.map(st => informe(c, st, detalle)).join('\n') : 'Ningún estudiante adeuda contenidos.\n'); }
@@ -459,7 +544,7 @@ document.addEventListener('click', e => {
     guardarProg: () => { const u = parseProgramaLineas($('#progTxt').value.split(/\r?\n/)); if (!u.length) return toast('No encontré unidades. Cada una tiene que empezar con "Unidad 1:"'); c.unidades = u; save(); render(); toast(`${u.length} unidades guardadas`); },
     nuevaEv: () => formEv(c), editEv: () => formEv(c, c.evaluaciones.find(x => x.id === b.dataset.id)),
     delEv: () => { const ev = c.evaluaciones.find(x => x.id === b.dataset.id); confirmar(`Se borra ${ev.nombre} y sus notas.`, 'Borrar', () => { c.evaluaciones = c.evaluaciones.filter(x => x !== ev); delete c.notas[ev.id]; save(); render(); }, true); },
-    pegarNotas: () => pegarNotas(c),
+    pegarNotas: () => pegarNotas(c), recupsPend: () => dlgRecups(c, pendientesRecup(c)),
     copiarEst: () => copyText(informe(c, c.estudiantes.find(s => s.id === b.dataset.id), !!view.detalle)),
     copiarCurso: () => copyText(informeCurso(c, !!view.detalle)), excel: () => exportExcel(c), imprimir: () => imprimir(c, !!view.detalle),
     guardarAjustes: () => { Object.assign(S.ajustes, {docente: $('#aDoc').value.trim(), aprueba: num($('#aMin').value) || 7, reglaIntegradora: $('#aInt').checked, coloquioLibera: $('#aCol').checked}); save(); toast('Ajustes guardados'); },
@@ -474,7 +559,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const t = e.target, c = curso();
   if (t.dataset.a === 'baja') { const st = c.estudiantes.find(s => s.id === t.dataset.id); st.activo = !t.checked; save(); render(); }
-  else if (t.dataset.ev) { const m = c.notas[t.dataset.ev] = c.notas[t.dataset.ev] || {}; const cell = m[t.dataset.st] = m[t.dataset.st] || {}; cell[t.dataset.k] = t.value.trim().toUpperCase() === 'A' ? 'A' : t.value.trim(); const n = num(cell[t.dataset.k]); t.classList.toggle('fail', n !== null && n < (+S.ajustes.aprueba || 7)); save(); }
+  else if (t.dataset.ev) { const m = c.notas[t.dataset.ev] = c.notas[t.dataset.ev] || {}; const cell = m[t.dataset.st] = m[t.dataset.st] || {}; cell[t.dataset.k] = t.value.trim().toUpperCase() === 'A' ? 'A' : t.value.trim(); const n = num(cell[t.dataset.k]); t.classList.toggle('fail', n !== null && n < (+S.ajustes.aprueba || 7)); save(); const ev = c.evaluaciones.find(x => x.id === t.dataset.ev); if (ev && ev.tipo === 'integradora') { const pend = pendientesRecup(c, t.dataset.st); if (pend.length) dlgRecups(c, pend); } }
   else if (t.id === 'filtro') { view.filtro = t.value; render(); }
   else if (t.id === 'detalle') { view.detalle = t.checked; render(); }
   else if (t.id === 'fileProg' && t.files[0]) { $('#progInfo').textContent = 'Leyendo el archivo…'; try { const u = await leerArchivoPrograma(t.files[0]); if (!u.length) { $('#progInfo').textContent = 'No encontré unidades en el archivo. Podés escribirlas a mano.'; return; } $('#progTxt').value = unitsToText(u); $('#progInfo').textContent = `Encontré ${u.length} unidades. Revisalas y tocá Guardar.`; } catch (err) { $('#progInfo').textContent = 'No se pudo leer: ' + err.message; } }
