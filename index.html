@@ -113,7 +113,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)) || EMPTY(); } catch (e) { S = EM
 S.ajustes = Object.assign(EMPTY().ajustes, S.ajustes || {});
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { storageOk = false; toast('No se pudo guardar en este dispositivo'); } };
 const uid = () => Math.random().toString(36).slice(2, 10);
-const TIPOS = {parcial:'Evaluación', integradora:'Integradora', coloquio:'Coloquio', mesa:'Mesa de examen / previa'};
+const TIPOS = {parcial:'Evaluación', integradora:'Integradora', coloquio:'Coloquio', mesa:'Mesa de examen / previa', recup:'Recuperatorios'};
 let view = {name:'home', cursoId:null, tab:null};
 
 /* ---------- Utilidades ---------- */
@@ -255,15 +255,16 @@ function vHome() {
     <div class="row" style="justify-content:center"><button class="primary" data-a="nuevoCurso">Crear mi primer curso</button><button data-a="ejemplo">Probar con un curso de ejemplo</button></div>
     <p class="small muted">Tus datos quedan guardados solo en este dispositivo.</p></section>`;
   const hoy = hoyISO();
-  const prox = S.cursos.flatMap(c => c.evaluaciones.filter(e => e.fecha && e.fecha >= hoy).map(e => ({c, e}))).sort((a, b) => (a.e.fecha + (a.e.hora || '')).localeCompare(b.e.fecha + (b.e.hora || ''))).slice(0, 8);
-  return `<section class="sheet"><h1>Próximos exámenes</h1>${prox.length ? prox.map(({c, e}) => {
-      const deben = activos(c).map(est => ({est, s: situacion(c, est)})).filter(x => x.s.debe.length);
-      const esHoy = e.fecha === hoy, rinde = e.tipo === 'coloquio' || e.tipo === 'mesa';
+  const prox = [...S.cursos.flatMap(c => c.evaluaciones.filter(e => e.fecha && e.fecha >= hoy).map(e => ({c, e}))), ...sesionesRecup(hoy, true)].sort((a, b) => (a.e.fecha + (a.e.hora || '')).localeCompare(b.e.fecha + (b.e.hora || ''))).slice(0, 10);
+  return `<section class="sheet"><div class="row" style="justify-content:space-between"><h1>Próximos exámenes</h1><button data-a="importCrono">Importar cronograma u horario</button></div>${prox.length ? prox.map(({c, e}) => {
+      const filas = activos(c).map(est => ({est, s: situacion(c, est)})).filter(x => x.s.debe.length);
+      const esHoy = e.fecha === hoy, rinde = e.tipo === 'coloquio' || e.tipo === 'mesa', rec = e.tipo === 'recup';
+      const recEvs = x => [...new Set(x.s.debe.flatMap(d => d.evs))];
       return `<div class="card ${esHoy ? 'today' : ''}" style="cursor:default;margin:10px 0"><div class="row" style="justify-content:space-between"><h3>${esHoy ? 'Hoy' : fmtFecha(e.fecha)}${e.hora ? ' · ' + esc(e.hora) : ''} — ${esc(e.nombre)} · ${esc(c.nombre)}</h3><span class="pill">${esc(TIPOS[e.tipo])}</span></div>
-      ${rinde ? `<p style="margin:4px 0">${deben.length ? `<b>${deben.length}</b> estudiante${deben.length > 1 ? 's' : ''} con contenidos adeudados` : 'Nadie adeuda contenidos.'}</p>` : `<p class="muted" style="margin:4px 0">Unidades: ${e.unidades.join(', ') || 'sin indicar'}</p>`}
-      ${esHoy && rinde && deben.length ? deben.map(x => `<div class="debe"><b>${esc(x.est.nombre)}</b><ul>${x.s.debe.map(d => `<li>Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + esc(d.unidad.titulo) : ''}</li>`).join('')}</ul></div>`).join('') : ''}
-      <div class="row"><button class="link" data-a="abrir" data-id="${c.id}" data-tab="${rinde ? 'adeudados' : 'evaluaciones'}">Ver curso</button>${calLink(c, e)}</div></div>`; }).join('')
-    : '<p class="muted">No hay fechas cargadas. Agregalas en la pestaña Evaluaciones de cada curso.</p>'}</section>
+      ${rinde || rec ? `<p style="margin:4px 0">${filas.length ? `<b>${filas.length}</b> estudiante${filas.length > 1 ? 's' : ''} ${rec ? 'con evaluaciones para recuperar' : 'con contenidos adeudados'}` : rec ? 'Nadie tiene evaluaciones para recuperar.' : 'Nadie adeuda contenidos.'}</p>` : `<p class="muted" style="margin:4px 0">Unidades: ${e.unidades.join(', ') || 'sin indicar'}</p>`}
+      ${esHoy && (rinde || rec) && filas.length ? filas.map(x => `<div class="debe"><b>${esc(x.est.nombre)}</b>${rec ? `: ${esc(recEvs(x).join(', '))}` : `<ul>${x.s.debe.map(d => `<li>Unidad ${d.unidad.n}${d.unidad.titulo ? ': ' + esc(d.unidad.titulo) : ''}</li>`).join('')}</ul>`}</div>`).join('') : ''}
+      <div class="row"><button class="link" data-a="abrir" data-id="${c.id}" data-tab="${rinde || rec ? 'adeudados' : 'evaluaciones'}">Ver curso</button>${calLink(c, e)}</div></div>`; }).join('')
+    : '<p class="muted">No hay fechas cargadas. Importá los cronogramas del colegio o cargalas en la pestaña Evaluaciones de cada curso.</p>'}</section>
     <section class="sheet"><div class="row" style="justify-content:space-between"><h1>Mis cursos</h1><button class="primary" data-a="nuevoCurso">+ Nuevo curso</button></div>
     <div class="grid">${S.cursos.map(c => { const n = activos(c).filter(e => situacion(c, e).debe.length).length; return `<button class="card" data-a="abrir" data-id="${c.id}"><h3>${esc(c.nombre)}</h3><div class="muted">${esc(c.materia || 'Sin materia')} · ${activos(c).length} estudiantes</div><div style="margin-top:8px">${n ? `<span class="pill red">${n} adeudan contenidos</span>` : '<span class="pill">Sin contenidos adeudados</span>'}</div></button>`; }).join('')}</div></section>`;
 }
@@ -382,6 +383,10 @@ function vAjustes() {
   <label class="check"><input type="checkbox" id="aInt" ${a.reglaIntegradora ? 'checked' : ''}> Si aprueba la integradora, aprueba los contenidos de las evaluaciones de esa etapa</label>
   <label class="check"><input type="checkbox" id="aCol" ${a.coloquioLibera ? 'checked' : ''}> Si aprueba un coloquio o una mesa, ya no adeuda contenidos</label>
   <div class="row" style="margin-top:10px"><button class="primary" data-a="guardarAjustes">Guardar ajustes</button></div></section>
+  <section class="sheet"><h2>Período de recuperatorios</h2><p class="muted">Los recuperatorios se toman en los días y horarios habituales de cada curso. Marcá entre qué fechas se hacen y la app los agenda según el horario de cada curso.</p>
+  <div class="row"><div style="flex:1"><label for="rDes">Desde</label><input type="date" id="rDes" value="${esc(a.recupDesde || '')}"></div><div style="flex:1"><label for="rHas">Hasta</label><input type="date" id="rHas" value="${esc(a.recupHasta || '')}"></div></div>
+  ${S.cursos.some(c => !c.horario?.length) ? `<div class="hint">Sin horario cargado: ${S.cursos.filter(c => !c.horario?.length).map(c => esc(c.nombre)).join(', ')}. Importalo desde el Excel de horarios o cargalo en Editar curso.</div>` : ''}
+  <div class="row" style="margin-top:10px"><button class="primary" data-a="guardarRecup">Guardar período</button>${a.recupDesde ? '<button class="link" data-a="borrarRecup">Quitar período</button>' : ''}</div></section>
   <section class="sheet"><h2>Copia de seguridad</h2><p class="muted">Tus datos viven solo en este dispositivo. Guardá una copia de vez en cuando, o para pasar la libreta a otra compu o celular.</p>
   <div class="row"><button data-a="backup">Descargar copia</button><button data-a="backupCopiar">Copiar copia como texto</button><label class="btn" style="margin:0">Restaurar desde archivo<input type="file" id="restFile" accept=".json" hidden></label><button data-a="restPegar">Restaurar pegando texto</button></div></section>
   <section class="sheet"><h2>Cerrar el ciclo lectivo</h2><p class="muted">Borra estudiantes, notas y fechas para empezar el año siguiente. Antes descarga una copia completa.</p>
@@ -392,10 +397,14 @@ function vAjustes() {
 function formCurso(c) {
   openDlg(`<h2>${c ? 'Editar curso' : 'Nuevo curso'}</h2><label for="fNom">Curso</label><input id="fNom" value="${esc(c?.nombre || '')}" placeholder="Ej.: 2° B">
   <label for="fMat">Materia</label><input id="fMat" value="${esc(c?.materia || '')}" placeholder="Ej.: Historia">
+  <label for="fAli">Otros nombres de la materia en los cronogramas</label><input id="fAli" value="${esc(c ? c.alias || '' : '')}" placeholder="Ej.: Cs. Sociales (separados por coma)">
+  <label for="fHor">Horario de clase</label><p class="small muted" style="margin:0 0 6px">Un día por renglón, por ejemplo "Lunes 13:35-14:45". También podés importarlo desde el Excel de horarios en la pantalla de inicio.</p>
+  <textarea id="fHor" style="min-height:90px" placeholder="Lunes 13:35-14:45">${esc(horarioTxt(c?.horario))}</textarea>
   <div class="row" style="margin-top:16px"><button class="primary" id="fOk">Guardar</button><button id="fNo">Cancelar</button></div>`, el => {
     el.querySelector('#fNom').focus(); el.querySelector('#fNo').onclick = closeDlg;
-    el.querySelector('#fOk').onclick = () => { const nombre = el.querySelector('#fNom').value.trim(); if (!nombre) return toast('Poné el nombre del curso'); const materia = el.querySelector('#fMat').value.trim();
-      if (c) Object.assign(c, {nombre, materia}); else { const nc = {id: uid(), nombre, materia, estudiantes: [], unidades: [], evaluaciones: [], notas: {}}; S.cursos.push(nc); view = {name: 'curso', cursoId: nc.id, tab: 'estudiantes'}; }
+    const mat = el.querySelector('#fMat'), ali = el.querySelector('#fAli'); if (!c) mat.oninput = () => { if (!ali.dataset.touched) ali.value = aliasDefault(mat.value); }; ali.oninput = () => ali.dataset.touched = 1;
+    el.querySelector('#fOk').onclick = () => { const nombre = el.querySelector('#fNom').value.trim(); if (!nombre) return toast('Poné el nombre del curso'); const materia = mat.value.trim(), alias = ali.value.trim(), horario = parseHorarioTxt(el.querySelector('#fHor').value);
+      if (c) Object.assign(c, {nombre, materia, alias, horario}); else { const nc = {id: uid(), nombre, materia, alias, horario, estudiantes: [], unidades: [], evaluaciones: [], notas: {}}; S.cursos.push(nc); view = {name: 'curso', cursoId: nc.id, tab: 'estudiantes'}; }
       save(); closeDlg(); render(); };
   });
 }
@@ -406,7 +415,7 @@ function formEv(c, ev) {
   const e = ev || {nombre: sig, tipo: 'parcial', etapa: '', unidades: [], fecha: '', hora: ''};
   openDlg(`<h2>${ev ? 'Editar evaluación' : 'Nueva evaluación'}</h2>
   <label for="eNom">Nombre</label><input id="eNom" value="${esc(e.nombre)}">
-  <label for="eTipo">Tipo</label><select id="eTipo">${Object.entries(TIPOS).map(([k, l]) => `<option value="${k}" ${e.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  <label for="eTipo">Tipo</label><select id="eTipo">${Object.entries(TIPOS).filter(([k]) => k !== 'recup').map(([k, l]) => `<option value="${k}" ${e.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
   <label for="eEta">Etapa</label><input id="eEta" inputmode="numeric" value="${esc(e.etapa)}" placeholder="1 o 2" style="max-width:120px">
   <label>Unidades que evalúa</label><div class="row" id="eUs">${nums.map(n => `<label class="check" style="margin:0 10px 0 0"><input type="checkbox" value="${n}" ${e.unidades.includes(n) ? 'checked' : ''}> ${n}${(c.unidades || []).find(u => u.n === n) ? '' : ''}</label>`).join('')}</div>
   <p class="small muted" id="eHint">${(c.unidades || []).length ? '' : 'Todavía no cargaste el programa: se muestran números de unidad.'}</p>
@@ -530,6 +539,172 @@ function ejemplo() {
   S.cursos.push(c); save(); go('curso', c.id, 'adeudados'); toast('Curso de ejemplo creado. Los nombres son inventados.');
 }
 
+/* ---------- Cronogramas, horario y recuperatorios ---------- */
+const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+const DIAS_TXT = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const MESES = {ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12};
+const MES_TXT = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const plain = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const pad = n => String(n).padStart(2, '0');
+const isoD = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+const horaDe = s => { const m = String(s).match(/(\d{1,2})[:.](\d{2})/); return m ? pad(+m[1]) + ':' + m[2] : ''; };
+const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+function cursoKey(s) { const m = norm(s).match(/(?:^|\s)([1-7])\s*(?:ano\s*)?([a-h])(?:\s|$)/); return m ? m[1] + m[2] : null; }
+const SOCIALES = /historia|geografia|sociologia|ciudadania|antropologia|psicologia|filosofia|politica|economia/;
+const aliasDefault = materia => SOCIALES.test(norm(materia)) ? 'Cs. Sociales' : '';
+function esMateria(texto, c) { const t = norm(texto); return [c.materia, ...String(c.alias || '').split(',')].map(norm).filter(x => x.length >= 4).some(n => t.includes(n)); }
+function horaClase(c, fecha) { if (!c.horario?.length || !fecha) return ''; const d = new Date(fecha + 'T12:00:00').getDay(); const b = c.horario.filter(h => h.dia === d).sort((a, b) => a.desde.localeCompare(b.desde))[0]; return b ? b.desde : ''; }
+const horarioTxt = h => (h || []).map(b => `${DIAS_TXT[b.dia]} ${b.desde}-${b.hasta}`).join('\n');
+function parseHorarioTxt(t) { const out = []; for (const l of String(t).split(/\r?\n/)) { const p = plain(l), d = DIAS.findIndex(x => p.startsWith(x)), m = p.match(/(\d{1,2})[:.](\d{2})\s*(?:-|a|hasta)\s*(\d{1,2})[:.](\d{2})/); if (d > 0 && m) out.push({dia: d, desde: pad(+m[1]) + ':' + m[2], hasta: pad(+m[3]) + ':' + m[4]}); } return out; }
+function unirBloques(bs) { const s = [...bs].sort((a, b) => a.dia - b.dia || a.desde.localeCompare(b.desde)), out = []; for (const b of s) { const l = out[out.length - 1]; if (l && l.dia === b.dia && minutos(b.desde) <= minutos(l.hasta) + 15) { if (b.hasta > l.hasta) l.hasta = b.hasta; } else out.push({dia: b.dia, desde: b.desde, hasta: b.hasta}); } return out; }
+
+function gridDeHoja(ws) {
+  if (!ws['!ref']) return []; const R = XLSX.utils.decode_range(ws['!ref']), g = [];
+  for (let r = R.s.r; r <= R.e.r; r++) { const row = []; for (let k = R.s.c; k <= R.e.c; k++) { const cell = ws[XLSX.utils.encode_cell({r, c: k})]; row.push(cell ? String(cell.w ?? cell.v ?? '').trim() : ''); } g.push(row); }
+  for (const m of ws['!merges'] || []) { const v = g[m.s.r - R.s.r]?.[m.s.c - R.s.c]; for (let r = m.s.r; r <= m.e.r; r++) for (let k = m.s.c; k <= m.e.c; k++) if (g[r - R.s.r]) g[r - R.s.r][k - R.s.c] = v; }
+  return g;
+}
+const filaCursos = row => new Set(row.filter(x => x && x.length < 16).map(cursoKey).filter(Boolean)).size >= 3;
+async function leerExcelCrono(buf) {
+  await loadScript('lib/xlsx.full.min.js'); const wb = XLSX.read(buf, {type: 'array'});
+  const hojas = wb.SheetNames.map(n => ({n, g: gridDeHoja(wb.Sheets[n])}));
+  if (hojas.some(h => h.g.some(filaCursos))) {
+    const bloques = [];
+    for (const {g} of hojas) { let keys = null, dia = null;
+      for (const row of g) {
+        if (filaCursos(row)) { keys = row.map(x => x && x.length < 16 ? cursoKey(x) : null); continue; }
+        const c0 = plain(row[0]), d = DIAS.findIndex(x => c0.startsWith(x)); if (d > 0) { dia = d; continue; }
+        const m = c0.match(/(\d{1,2})[:.](\d{2})\s*a\s*(\d{1,2})[:.](\d{2})/); if (!m || !keys || dia === null) continue;
+        row.forEach((cell, j) => { if (j && keys[j] && cell) bloques.push({ck: keys[j], dia, desde: pad(+m[1]) + ':' + m[2], hasta: pad(+m[3]) + ':' + m[4], texto: cell}); });
+      } }
+    return {tipo: 'horario', bloques};
+  }
+  const todo = plain(wb.SheetNames.join(' ') + ' ' + hojas.map(h => h.g.flat().join(' ')).join(' '));
+  const kind = /coloquio/.test(todo) ? 'coloquio' : /integra/.test(todo) ? 'integradora' : 'parcial', eventos = [];
+  for (const {n, g} of hojas) {
+    const ck = cursoKey(n) || g.slice(0, 4).flat().map(cursoKey).find(Boolean); if (!ck) continue;
+    const y = +((plain(g.slice(0, 4).flat().join(' ')).match(/20\d{2}/) || [])[0] || new Date().getFullYear()); let cols = null;
+    for (const row of g) {
+      const ds = row.map(x => { const m = plain(x).match(/(lunes|martes|miercoles|jueves|viernes|sabado)\s*(\d{1,2})\s*[-\/]\s*(\d{1,2})/); return m ? {d: +m[2], m: +m[3]} : null; });
+      if (ds.filter(Boolean).length >= 2) { cols = ds; continue; }
+      if (!cols) continue; const hora = horaDe(row[0]);
+      row.forEach((cell, j) => { if (j && cols[j] && cell) eventos.push({ck, fecha: isoD(y, cols[j].m, cols[j].d), hora: horaDe(cell) && !hora ? horaDe(cell) : hora, texto: cell}); });
+    }
+  }
+  return {tipo: 'cronograma', kind, eventos};
+}
+async function leerPdfCrono(buf) {
+  const pdfjs = await loadPdf(), doc = await pdfjs.getDocument({data: buf}).promise, pages = [];
+  for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), vp = page.getViewport({scale: 1}); pages.push({w: vp.width, its: (await page.getTextContent()).items.map(i => { const t = pdfjs.Util.transform(vp.transform, i.transform); return {s: i.str.trim(), x: t[4], y: t[5], w: i.width}; }).filter(i => i.s)}); }
+  const todo = plain(pages.flatMap(p => p.its.map(i => i.s)).join(' ')), eventos = [];
+  if (/calendario de evaluaciones/.test(todo)) {
+    for (const {w, its} of pages) {
+      const tit = its.find(i => /calendario de evaluaciones/.test(plain(i.s))); if (!tit) continue;
+      const ck = cursoKey(tit.s.replace(/calendario de evaluaciones/i, '')), y = +((tit.s.match(/20\d{2}/) || [])[0] || new Date().getFullYear());
+      const esFecha = i => /^\d{1,2}-[a-z]{3}/.test(plain(i.s)), esDia = i => /^(lunes|martes|miercoles|jueves|viernes|sabado|domingo)$/.test(plain(i.s));
+      const fechas = its.filter(esFecha); if (!fechas.length) continue;
+      const L = Math.min(...fechas.map(f => f.x)), R = Math.max(...fechas.map(f => f.x)), mid = (L + R) / 2;
+      for (const f of fechas) { const half = f.x > mid ? 1 : 0, m = plain(f.s).match(/^(\d{1,2})-([a-z]{3})/);
+        const texto = its.filter(i => i !== f && !esFecha(i) && !esDia(i) && Math.abs(i.y - f.y) <= 9 && (half ? i.x > R + 10 : i.x > f.x + 10 && i.x < R - 10)).sort((a, b) => a.y - b.y || a.x - b.x).map(i => i.s).join(' ');
+        if (MESES[m[2]] && texto) eventos.push({ck, ordinal: half + 1, fecha: isoD(y, MESES[m[2]], +m[1]), hora: '', texto}); }
+    }
+    return {tipo: 'cronograma', kind: 'parcial', eventos};
+  }
+  if (/coloquio|integra/.test(todo)) {
+    const kind = /coloquio/.test(todo) ? 'coloquio' : 'integradora';
+    for (const {its} of pages) {
+      const heads = its.filter(i => i.s.length <= 12 && cursoKey(i.s)), cols = [];
+      for (const h of heads) if (!cols.some(c => c.ck === cursoKey(h.s))) cols.push({ck: cursoKey(h.s), cx: h.x + h.w / 2});
+      if (!cols.length) continue;
+      const minX = Math.min(...cols.map(c => c.cx)) - 50;
+      const dias = its.map(i => { const m = plain(i.s).match(/(lunes|martes|miercoles|jueves|viernes|sabado)\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? {y: i.y, fecha: isoD(+m[4], +m[3], +m[2])} : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
+      const horas = its.filter(i => /^\d{1,2}:\d{2}$/.test(i.s) && i.x < minX + 20).map(i => ({y: i.y, h: horaDe(i.s)}));
+      const celdas = new Map();
+      for (const i of its) {
+        if (heads.includes(i) || i.x + i.w / 2 < minX || /^hs$/i.test(i.s) || /^\d{1,2}:\d{2}$/.test(i.s) || dias.some(d => d.y === i.y && /\d{4}/.test(i.s))) continue;
+        const dia = dias.filter(d => d.y < i.y).pop(); if (!dia) continue;
+        const next = dias.find(d => d.y > dia.y), hs = horas.filter(h => h.y > dia.y && (!next || h.y < next.y)); if (!hs.length) continue;
+        const hora = hs.reduce((b, h) => Math.abs(h.y - i.y) < Math.abs(b.y - i.y) ? h : b).h;
+        const col = cols.reduce((b, c) => Math.abs(c.cx - (i.x + i.w / 2)) < Math.abs(b.cx - (i.x + i.w / 2)) ? c : b);
+        const k = col.ck + '|' + dia.fecha + '|' + hora; celdas.set(k, (celdas.get(k) || '') + ' ' + i.s);
+      }
+      for (const [k, texto] of celdas) { const [ck, fecha, hora] = k.split('|'); eventos.push({ck, fecha, hora, texto: texto.trim()}); }
+    }
+    return {tipo: 'cronograma', kind, eventos};
+  }
+  throw new Error('No reconozco este PDF como cronograma de evaluaciones, integrales o coloquios.');
+}
+async function leerCrono(file) {
+  const n = file.name.toLowerCase(), buf = await file.arrayBuffer();
+  if (n.endsWith('.pdf')) return leerPdfCrono(buf);
+  if (/\.(xlsx|xls|ods)$/.test(n)) return leerExcelCrono(buf);
+  throw new Error('Usá un Excel o un PDF.');
+}
+function nombreNuevo(c, etapa, tipo, ordinal) {
+  const nums = et => c.evaluaciones.filter(e => e.etapa && +e.etapa <= et && evNum(e.nombre) !== null).map(e => evNum(e.nombre));
+  if (tipo === 'parcial') { const prev = nums(etapa - 1); return 'Ev. ' + ((prev.length ? Math.max(...prev) : etapa === 1 ? 0 : 4) + ordinal); }
+  const hasta = nums(etapa); return 'Ev. ' + (hasta.length ? Math.max(...hasta) + 1 : etapa === 1 ? 4 : 7);
+}
+function destinoPropuesto(c, ev, kind, etapa) {
+  const m = +ev.fecha.slice(5, 7);
+  if (kind === 'coloquio') { const nombre = 'Coloquio ' + MES_TXT[m]; const e = c.evaluaciones.find(x => (x.tipo === 'coloquio' || x.tipo === 'mesa') && (norm(x.nombre) === norm(nombre) || (x.fecha && +x.fecha.slice(5, 7) === m))); return e ? {id: e.id} : {nuevo: {nombre, tipo: 'coloquio', etapa: '', unidades: (c.unidades || []).map(u => u.n)}}; }
+  if (kind === 'integradora') { const e = c.evaluaciones.find(x => x.tipo === 'integradora' && String(x.etapa) === String(etapa)); return e ? {id: e.id} : {nuevo: {nombre: nombreNuevo(c, etapa, 'integradora'), tipo: 'integradora', etapa: String(etapa), unidades: [...new Set(c.evaluaciones.filter(x => x.tipo === 'parcial' && String(x.etapa) === String(etapa)).flatMap(x => x.unidades))]}}; }
+  if (!ev.ordinal) return {skip: true};
+  const ps = c.evaluaciones.filter(x => x.tipo === 'parcial' && String(x.etapa) === String(etapa)).sort((a, b) => (evNum(a.nombre) ?? 99) - (evNum(b.nombre) ?? 99));
+  return ps[ev.ordinal - 1] ? {id: ps[ev.ordinal - 1].id} : {nuevo: {nombre: nombreNuevo(c, etapa, 'parcial', ev.ordinal), tipo: 'parcial', etapa: String(etapa), unidades: []}};
+}
+function importarCrono() {
+  openDlg(`<h2>Importar cronograma u horario</h2><p class="small muted">Subí el archivo tal como lo manda el colegio: calendario de evaluaciones, integrales o coloquios (Excel o PDF), o el horario (Excel). La app busca tus cursos y tu materia y te muestra lo que encontró antes de guardar.</p>
+  <input type="file" id="cFile" accept=".xlsx,.xls,.ods,.pdf"><p class="small muted" id="cInfo"></p><div id="cRes"></div>`, el => {
+    el.querySelector('#cFile').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const info = el.querySelector('#cInfo'); info.textContent = 'Leyendo el archivo…';
+      try { const r = await leerCrono(f); info.textContent = ''; r.tipo === 'horario' ? previewHorario(el, r) : previewCrono(el, r); } catch (err) { info.textContent = 'No se pudo leer: ' + err.message; } };
+  });
+}
+function sinCoincidencias(cs) { return cs.length ? `<div class="hint">No encontré nada para ${cs.map(c => esc(c.nombre)).join(', ')}. Si en el documento tu materia figura con otro nombre (por ejemplo, Cs. Sociales), agregalo en Editar curso.</div>` : ''; }
+function previewHorario(el, r) {
+  const res = S.cursos.map(c => ({c, bs: unirBloques(r.bloques.filter(b => b.ck === cursoKey(c.nombre) && esMateria(b.texto, c)))}));
+  const con = res.filter(x => x.bs.length);
+  el.querySelector('#cRes').innerHTML = `<h3>Horario encontrado</h3>${con.length ? `<table><tbody>${con.map(x => `<tr><td><b>${esc(x.c.nombre)}</b></td><td>${x.bs.map(b => `${DIAS_TXT[b.dia]} ${b.desde}–${b.hasta}`).join('<br>')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No encontré tus cursos en este horario.</p>'}
+  ${sinCoincidencias(res.filter(x => !x.bs.length).map(x => x.c))}
+  ${con.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar horario</button></div>' : ''}`;
+  const ok = el.querySelector('#cOk'); if (ok) ok.onclick = () => { con.forEach(x => x.c.horario = x.bs); save(); closeDlg(); render(); toast(`Horario guardado en ${con.length} cursos`); };
+}
+function previewCrono(el, r) {
+  const evs = [];
+  for (const c of S.cursos) { const ck = cursoKey(c.nombre); const vistos = new Map();
+    for (const e of r.eventos) if (e.ck === ck && esMateria(e.texto, c)) { const k = e.fecha + '|' + (e.ordinal || ''); if (!vistos.has(k) || (e.hora && e.hora < (vistos.get(k).hora || '99'))) vistos.set(k, e); }
+    for (const e of vistos.values()) evs.push({c, ...e}); }
+  const usaEtapa = r.kind !== 'coloquio';
+  const etapa0 = evs.length && +evs[0].fecha.slice(5, 7) > 7 ? 2 : 1;
+  const TXT = {parcial: 'Evaluación', integradora: 'Integral', coloquio: 'Coloquio'}, PLU = {parcial: 'evaluaciones', integradora: 'integrales', coloquio: 'coloquios'};
+  const pintar = etapa => {
+    const filas = evs.map(e => ({e, d: destinoPropuesto(e.c, e, r.kind, etapa)}));
+    el.querySelector('#cRes').innerHTML = `<h3>${evs.length} fecha${evs.length === 1 ? '' : 's'} de ${PLU[r.kind]} para tus cursos</h3>
+    ${usaEtapa ? `<label for="cEta">¿De qué etapa es este cronograma?</label><select id="cEta" style="max-width:200px"><option value="1" ${etapa === 1 ? 'selected' : ''}>1.ª etapa</option><option value="2" ${etapa === 2 ? 'selected' : ''}>2.ª etapa</option><option value="3" ${etapa === 3 ? 'selected' : ''}>3.ª etapa</option></select>` : ''}
+    ${evs.length ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Curso</th><th>Según el documento</th><th>Fecha</th><th>Evaluación de la libreta</th></tr></thead><tbody>${filas.map(({e, d}, i) => { const hora = e.hora || horaClase(e.c, e.fecha); return `<tr><td>${esc(e.c.nombre)}</td><td>${e.ordinal ? e.ordinal + '° evaluación' : esc(TXT[r.kind])}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)}${hora ? ' · ' + esc(hora) : ''}</td><td><select data-i="${i}"><option value="__skip" ${d.skip ? 'selected' : ''}>No importar</option>${d.nuevo ? `<option value="__new" selected>Crear una nueva</option>` : ''}${ordenarEvs(e.c).map(x => `<option value="${x.id}" ${d.id === x.id ? 'selected' : ''}>${esc(x.nombre)} · ${esc(TIPOS[x.tipo])}${x.etapa ? ' · etapa ' + esc(x.etapa) : ''}</option>`).join('')}</select>${d.nuevo ? `<input data-n="${i}" value="${esc(d.nuevo.nombre)}" aria-label="Nombre de la evaluación nueva" style="margin-top:6px;max-width:160px">` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="small muted">Revisá el nombre de las evaluaciones nuevas para que coincida con la numeración del año (por ejemplo, Ev. 7).</p>` : '<p class="muted">No encontré fechas de tu materia para tus cursos.</p>'}
+    ${sinCoincidencias(S.cursos.filter(c => !evs.some(e => e.c === c)))}
+    ${evs.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar fechas</button></div>' : ''}`;
+    const sel = el.querySelector('#cEta'); if (sel) sel.onchange = () => pintar(+sel.value);
+    el.querySelectorAll('#cRes select[data-i]').forEach(s => s.onchange = () => { const inp = el.querySelector(`#cRes input[data-n="${s.dataset.i}"]`); if (inp) inp.hidden = s.value !== '__new'; });
+    const ok = el.querySelector('#cOk'); if (ok) ok.onclick = () => { let n = 0; const creados = new Map();
+      el.querySelectorAll('#cRes select[data-i]').forEach(s => { const {e, d} = filas[+s.dataset.i]; let target;
+        if (s.value === '__skip') return;
+        if (s.value === '__new') { const nombre = (el.querySelector(`#cRes input[data-n="${s.dataset.i}"]`)?.value || '').trim() || d.nuevo.nombre; const k = e.c.id + '|' + norm(nombre); target = creados.get(k) || e.c.evaluaciones.find(x => norm(x.nombre) === norm(nombre)); if (!target) { target = {id: uid(), fecha: '', hora: '', ...JSON.parse(JSON.stringify(d.nuevo)), nombre}; e.c.evaluaciones.push(target); } creados.set(k, target); }
+        else target = e.c.evaluaciones.find(x => x.id === s.value);
+        if (!target) return; target.fecha = e.fecha; target.hora = e.hora || horaClase(e.c, e.fecha) || target.hora || ''; n++; });
+      save(); closeDlg(); go('home'); toast(`${n} fechas guardadas`); };
+  };
+  pintar(etapa0);
+}
+/* Días de recuperatorio: período elegido + horario habitual de cada curso. */
+function sesionesRecup(desdeISO, soloProxima) {
+  const {recupDesde: d0, recupHasta: d1} = S.ajustes; if (!d0 || !d1) return [];
+  const out = [], ini = new Date((desdeISO && desdeISO > d0 ? desdeISO : d0) + 'T12:00:00'), fin = new Date(d1 + 'T12:00:00');
+  for (const c of S.cursos) { if (!c.horario?.length) continue;
+    for (let d = new Date(ini); d <= fin; d.setDate(d.getDate() + 1)) { const b = c.horario.filter(h => h.dia === d.getDay()).sort((a, b) => a.desde.localeCompare(b.desde))[0]; if (b && !(soloProxima && out.some(o => o.c === c))) out.push({c, e: {id: 'rec', nombre: 'Recuperatorios', tipo: 'recup', fecha: new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), hora: b.desde, unidades: []}}); } }
+  return out;
+}
+
 /* ---------- Eventos ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
@@ -544,7 +719,9 @@ document.addEventListener('click', e => {
     guardarProg: () => { const u = parseProgramaLineas($('#progTxt').value.split(/\r?\n/)); if (!u.length) return toast('No encontré unidades. Cada una tiene que empezar con "Unidad 1:"'); c.unidades = u; save(); render(); toast(`${u.length} unidades guardadas`); },
     nuevaEv: () => formEv(c), editEv: () => formEv(c, c.evaluaciones.find(x => x.id === b.dataset.id)),
     delEv: () => { const ev = c.evaluaciones.find(x => x.id === b.dataset.id); confirmar(`Se borra ${ev.nombre} y sus notas.`, 'Borrar', () => { c.evaluaciones = c.evaluaciones.filter(x => x !== ev); delete c.notas[ev.id]; save(); render(); }, true); },
-    pegarNotas: () => pegarNotas(c), recupsPend: () => dlgRecups(c, pendientesRecup(c)),
+    pegarNotas: () => pegarNotas(c), importCrono: () => importarCrono(),
+    guardarRecup: () => { const d = $('#rDes').value, h = $('#rHas').value; if (!d || !h || h < d) return toast('Revisá las fechas del período'); Object.assign(S.ajustes, {recupDesde: d, recupHasta: h}); save(); toast(`Recuperatorios agendados: ${sesionesRecup().length} clases`); render(); },
+    borrarRecup: () => { delete S.ajustes.recupDesde; delete S.ajustes.recupHasta; save(); render(); }, recupsPend: () => dlgRecups(c, pendientesRecup(c)),
     copiarEst: () => copyText(informe(c, c.estudiantes.find(s => s.id === b.dataset.id), !!view.detalle)),
     copiarCurso: () => copyText(informeCurso(c, !!view.detalle)), excel: () => exportExcel(c), imprimir: () => imprimir(c, !!view.detalle),
     guardarAjustes: () => { Object.assign(S.ajustes, {docente: $('#aDoc').value.trim(), aprueba: num($('#aMin').value) || 7, reglaIntegradora: $('#aInt').checked, coloquioLibera: $('#aCol').checked}); save(); toast('Ajustes guardados'); },
