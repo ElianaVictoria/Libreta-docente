@@ -553,7 +553,7 @@ const MES_TXT = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'jul
 const plain = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const pad = n => String(n).padStart(2, '0');
 const isoD = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
-const horaDe = s => { const m = String(s).match(/(\d{1,2})[:.](\d{2})/); return m ? pad(+m[1]) + ':' + m[2] : ''; };
+const horaDe = s => { const m = String(s).match(/(\d{1,2})[:.;](\d{2})/); return m ? pad(+m[1]) + ':' + m[2] : ''; };
 const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 const ORD = {primer: 1, primero: 1, segundo: 2, tercer: 3, tercero: 3, cuarto: 4, quinto: 5, sexto: 6, septimo: 7};
 function cursoKey(s) { const t = norm(s).replace(/\b(primero|primer|segundo|tercero|tercer|cuarto|quinto|sexto|septimo)\b/g, w => ORD[w]); const m = t.match(/(?:^|\s)([1-7])\s*(?:(?:ano|a o)\s*)?([a-h])(?:\s|$)/); return m ? m[1] + m[2] : null; }
@@ -581,7 +581,7 @@ async function leerExcelCrono(buf) {
       for (const row of g) {
         if (filaCursos(row)) { keys = row.map(x => x && x.length < 16 ? cursoKey(x) : null); continue; }
         const c0 = plain(row[0]), d = DIAS.findIndex(x => c0.startsWith(x)); if (d > 0) { dia = d; continue; }
-        const m = c0.match(/(\d{1,2})[:.](\d{2})\s*a\s*(\d{1,2})[:.](\d{2})/); if (!m || !keys || dia === null) continue;
+        const m = c0.match(/(\d{1,2})[:.;](\d{2})\s*a\s*(\d{1,2})[:.;](\d{2})/); if (!m || !keys || dia === null) continue;
         row.forEach((cell, j) => { if (j && keys[j] && cell) bloques.push({ck: keys[j], dia, desde: pad(+m[1]) + ':' + m[2], hasta: pad(+m[3]) + ':' + m[4], texto: cell}); });
       } }
     return {tipo: 'horario', bloques};
@@ -589,9 +589,11 @@ async function leerExcelCrono(buf) {
   const todo = plain(wb.SheetNames.join(' ') + ' ' + hojas.map(h => h.g.flat().join(' ')).join(' '));
   const kind = /coloquio/.test(todo) ? 'coloquio' : /integra/.test(todo) ? 'integradora' : 'parcial', eventos = [];
   for (const {n, g} of hojas) {
-    const ck = cursoKey(n) || g.slice(0, 4).flat().map(cursoKey).find(Boolean); if (!ck) continue;
+    let ck = cursoKey(n);
     const y = +((plain(g.slice(0, 4).flat().join(' ')).match(/20\d{2}/) || [])[0] || new Date().getFullYear()); let cols = null;
     for (const row of g) {
+      const llenas = row.filter(Boolean); if (llenas.length && llenas.every(x => x.length < 20 && cursoKey(x)) && new Set(llenas.map(cursoKey)).size === 1) { ck = cursoKey(llenas[0]); cols = null; continue; }
+      if (!ck) continue;
       const ds = row.map(x => { const m = plain(x).match(/(lunes|martes|miercoles|jueves|viernes|sabado)\s*(\d{1,2})\s*[-\/]\s*(\d{1,2})/); return m ? {d: +m[2], m: +m[3]} : null; });
       if (ds.filter(Boolean).length >= 2) { cols = ds; continue; }
       if (!cols) continue; const hora = horaDe(row[0]);
@@ -611,11 +613,28 @@ async function leerPdfCrono(buf, nombreArchivo) {
       let ck = tit ? cursoKey(tit.s.replace(/calendario de evaluaciones/i, '')) : null; if (!ck) ck = cursoKey(String(nombreArchivo || '').replace(/\.pdf$/i, '').replace(/[-_]\d+$/, '')); if (!ck) sinCurso = true;
       const y = +(((tit ? tit.s : '') + ' ' + its.map(i => i.s).join(' ')).match(/20\d{2}/) || [new Date().getFullYear()])[0];
       const esFecha = i => /^\d{1,2}-[a-z]{3}/.test(plain(i.s)), esDia = i => /^(lunes|martes|miercoles|jueves|viernes|sabado|domingo)$/.test(plain(i.s));
-      const fechas = its.filter(esFecha); if (!fechas.length) continue;
-      const L = Math.min(...fechas.map(f => f.x)), R = Math.max(...fechas.map(f => f.x)), mid = (L + R) / 2;
-      for (const f of fechas) { const half = f.x > mid ? 1 : 0, m = plain(f.s).match(/^(\d{1,2})-([a-z]{3})/);
-        const texto = its.filter(i => i !== f && !esFecha(i) && !esDia(i) && Math.abs(i.y - f.y) <= 9 && (half ? i.x > R + 10 : i.x > f.x + 10 && i.x < R - 10)).sort((a, b) => a.y - b.y || a.x - b.x).map(i => i.s).join(' ');
-        if (MESES[m[2]] && texto) eventos.push({ck, ordinal: half + 1, fecha: isoD(y, MESES[m[2]], +m[1]), hora: '', texto}); }
+      const integ = its.find(i => /^integrales/.test(plain(i.s))), limY = integ ? integ.y - 4 : Infinity;
+      const fechas = its.filter(i => esFecha(i) && i.y < limY); if (!fechas.length) continue;
+      // Columnas de evaluaciones: se agrupan las fechas por posición horizontal (1°, 2°, 3°…).
+      const xs = []; for (const x of fechas.map(f => f.x).sort((a, b) => a - b)) if (!xs.length || x - xs[xs.length - 1].x > 40) xs.push({x}); else xs[xs.length - 1].x = Math.min(xs[xs.length - 1].x, x);
+      const colDe = x => xs.reduce((k, c, i) => x >= c.x - 20 ? i : k, 0);
+      for (const f of fechas) { const k = colDe(f.x), m = plain(f.s).match(/^(\d{1,2})-([a-z]{3})/), fin = xs[k + 1] ? xs[k + 1].x - 10 : Infinity;
+        const texto = its.filter(i => i !== f && !esFecha(i) && !esDia(i) && i.y < limY && Math.abs(i.y - f.y) <= 9 && i.x > f.x + 10 && i.x < fin).sort((a, b) => a.y - b.y || a.x - b.x).map(i => i.s).join(' ');
+        if (MESES[m[2]] && texto) eventos.push({ck, ordinal: k + 1, fecha: isoD(y, MESES[m[2]], +m[1]), hora: '', texto}); }
+      // Tabla de integrales que a veces viene al pie del calendario.
+      if (integ) {
+        const fila = its.filter(i => Math.abs(i.y - (its.find(j => /^horario$/.test(plain(j.s)) && j.y > integ.y)?.y ?? integ.y + 16)) <= 3).sort((a, b) => a.x - b.x);
+        const mesTxt = plain(fila.map(i => i.s).join(' ')).match(/enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre/);
+        const mes = mesTxt ? MES_TXT.indexOf(mesTxt[0]) : +(eventos[eventos.length - 1]?.fecha.slice(5, 7) || 6);
+        const dias = []; fila.forEach((i, n) => { const p = plain(i.s), md = p.match(/^(lunes|martes|miercoles|jueves|viernes|sabado)\s*(\d{1,2})?/); if (!md) return; let d = md[2], right = i.x + i.w; if (!d && fila[n + 1] && /^\d/.test(fila[n + 1].s)) { d = fila[n + 1].s.match(/^\d+/)[0]; right = fila[n + 1].x + fila[n + 1].w; } if (d) dias.push({cx: (i.x + right) / 2, fecha: isoD(y, mes, +d)}); });
+        const filaY = fila[0]?.y ?? integ.y, fin = its.find(i => /^aclaracion/.test(plain(i.s)) && i.y > filaY)?.y ?? filaY + 160;
+        const horas = its.filter(i => i.y > filaY && i.y < fin && /^\d{1,2}[:;.]\d{2}\s*a/i.test(i.s)).map(i => ({y: i.y, h: horaDe(i.s)}));
+        const celdas = new Map();
+        for (const i of its) { if (i.y <= filaY + 2 || i.y >= fin || !dias.length || !horas.length || horas.some(h => h.y === i.y && /^\d/.test(i.s)) || /^recreo$/i.test(i.s)) continue;
+          const cx = i.x + i.w / 2, col = dias.reduce((b, d) => Math.abs(d.cx - cx) < Math.abs(b.cx - cx) ? d : b), hr = horas.reduce((b, h) => Math.abs(h.y - i.y) < Math.abs(b.y - i.y) ? h : b);
+          const key = col.fecha + '|' + hr.h; celdas.set(key, (celdas.get(key) || '') + ' ' + i.s); }
+        for (const [key, texto] of celdas) { const [fecha, hora] = key.split('|'); eventos.push({ck, kind: 'integradora', fecha, hora, texto: texto.trim()}); }
+      }
     }
     return {tipo: 'cronograma', kind: 'parcial', eventos, sinCurso};
   }
@@ -688,16 +707,16 @@ function previewCrono(el, r, cursos = S.cursos) {
   }
   const evs = [];
   for (const c of cursos) { const ck = cursoKey(c.nombre); const vistos = new Map();
-    for (const e of r.eventos) if (e.ck === ck && esMateria(e.texto, c)) { const k = e.fecha + '|' + (e.ordinal || ''); if (!vistos.has(k) || (e.hora && e.hora < (vistos.get(k).hora || '99'))) vistos.set(k, e); }
+    for (const e of r.eventos) if (e.ck === ck && esMateria(e.texto, c)) { const k = e.fecha + '|' + (e.ordinal || '') + '|' + (e.kind || ''); if (!vistos.has(k) || (e.hora && e.hora < (vistos.get(k).hora || '99'))) vistos.set(k, e); }
     for (const e of vistos.values()) evs.push({c, ...e}); }
   const usaEtapa = r.kind !== 'coloquio';
   const etapa0 = evs.length && +evs[0].fecha.slice(5, 7) > 7 ? 2 : 1;
   const TXT = {parcial: 'Evaluación', integradora: 'Integral', coloquio: 'Coloquio'}, PLU = {parcial: 'evaluaciones', integradora: 'integrales', coloquio: 'coloquios'};
   const pintar = etapa => {
-    const filas = evs.map(e => ({e, d: destinoPropuesto(e.c, e, r.kind, etapa)}));
+    const filas = evs.map(e => ({e, d: destinoPropuesto(e.c, e, e.kind || r.kind, etapa)}));
     el.querySelector('#cRes').innerHTML = `<h3>${evs.length} fecha${evs.length === 1 ? '' : 's'} de ${PLU[r.kind]} para tus cursos</h3>
     ${usaEtapa ? `<label for="cEta">¿De qué etapa es este cronograma?</label><select id="cEta" style="max-width:200px"><option value="1" ${etapa === 1 ? 'selected' : ''}>1.ª etapa</option><option value="2" ${etapa === 2 ? 'selected' : ''}>2.ª etapa</option><option value="3" ${etapa === 3 ? 'selected' : ''}>3.ª etapa</option></select>` : ''}
-    ${evs.length ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Curso</th><th>Según el documento</th><th>Fecha</th><th>Evaluación de la libreta</th></tr></thead><tbody>${filas.map(({e, d}, i) => { const hora = e.hora || horaClase(e.c, e.fecha); return `<tr><td>${esc(e.c.nombre)}</td><td>${e.ordinal ? e.ordinal + '° evaluación' : esc(TXT[r.kind])}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)}${hora ? ' · ' + esc(hora) : ''}</td><td><select data-i="${i}"><option value="__skip" ${d.skip ? 'selected' : ''}>No importar</option>${d.nuevo ? `<option value="__new" selected>Crear una nueva</option>` : ''}${ordenarEvs(e.c).map(x => `<option value="${x.id}" ${d.id === x.id ? 'selected' : ''}>${esc(x.nombre)} · ${esc(TIPOS[x.tipo])}${x.etapa ? ' · etapa ' + esc(x.etapa) : ''}</option>`).join('')}</select>${d.nuevo ? `<input data-n="${i}" value="${esc(d.nuevo.nombre)}" aria-label="Nombre de la evaluación nueva" style="margin-top:6px;max-width:160px">` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="small muted">Revisá el nombre de las evaluaciones nuevas para que coincida con la numeración del año (por ejemplo, Ev. 7).</p>` : '<p class="muted">No encontré fechas de tu materia para tus cursos.</p>'}
+    ${evs.length ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Curso</th><th>Según el documento</th><th>Fecha</th><th>Evaluación de la libreta</th></tr></thead><tbody>${filas.map(({e, d}, i) => { const hora = e.hora || horaClase(e.c, e.fecha); return `<tr><td>${esc(e.c.nombre)}</td><td>${e.ordinal ? e.ordinal + '° evaluación' : esc(TXT[e.kind || r.kind])}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)}${hora ? ' · ' + esc(hora) : ''}</td><td><select data-i="${i}"><option value="__skip" ${d.skip ? 'selected' : ''}>No importar</option>${d.nuevo ? `<option value="__new" selected>Crear una nueva</option>` : ''}${ordenarEvs(e.c).map(x => `<option value="${x.id}" ${d.id === x.id ? 'selected' : ''}>${esc(x.nombre)} · ${esc(TIPOS[x.tipo])}${x.etapa ? ' · etapa ' + esc(x.etapa) : ''}</option>`).join('')}</select>${d.nuevo ? `<input data-n="${i}" value="${esc(d.nuevo.nombre)}" aria-label="Nombre de la evaluación nueva" style="margin-top:6px;max-width:160px">` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="small muted">Revisá el nombre de las evaluaciones nuevas para que coincida con la numeración del año (por ejemplo, Ev. 7).</p>` : '<p class="muted">No encontré fechas de tu materia para tus cursos.</p>'}
     ${sinCoincidencias(cursos.filter(c => !evs.some(e => e.c === c)))}${cursos === S.cursos ? GUARDADO : ''}
     ${evs.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar fechas</button></div>' : '<div class="row"><button id="cCerrar">Listo</button></div>'}`;
     const cc = el.querySelector('#cCerrar'); if (cc) cc.onclick = () => { closeDlg(); render(); };
