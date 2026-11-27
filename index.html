@@ -393,7 +393,7 @@ function vAjustes() {
   <section class="sheet"><h2>Archivos guardados</h2><p class="muted">Cronogramas y horarios que importaste. La app los usa cuando agregás un curso que figura en ellos.</p>
   ${(S.docs || []).length ? `<table><tbody>${S.docs.map(d => `<tr><td>${esc(d.nombre)}</td><td class="small muted">${d.r.tipo === 'horario' ? 'Horario' : 'Cronograma'} · ${fmtFecha(d.fecha)}</td><td><button class="link" data-a="borrarDoc" data-id="${d.id}">Borrar</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Todavía no importaste ninguno.</p>'}</section>
   <section class="sheet"><h2>Copia de seguridad</h2><p class="muted">Tus datos viven solo en este dispositivo. Guardá una copia de vez en cuando, o para pasar la libreta a otra compu o celular.</p>
-  <div class="row"><button data-a="backup">Descargar copia</button><button data-a="backupCopiar">Copiar copia como texto</button><label class="btn" style="margin:0">Restaurar desde archivo<input type="file" id="restFile" accept=".json" hidden></label><button data-a="restPegar">Restaurar pegando texto</button></div></section>
+  <div class="row"><button data-a="backup">Descargar copia</button><button data-a="backupCopiar">Copiar copia como texto</button><label class="btn" style="margin:0">Restaurar desde archivo<input type="file" id="restFile" hidden></label><button data-a="restPegar">Restaurar pegando texto</button></div></section>
   <section class="sheet"><h2>Cerrar el ciclo lectivo</h2><p class="muted">Borra estudiantes, notas, fechas y archivos guardados para empezar el año siguiente. Antes descarga una copia completa.</p>
   <button class="danger" data-a="cerrarCiclo">Cerrar ciclo lectivo</button></section>`;
 }
@@ -531,7 +531,7 @@ function imprimir(c, detalle) {
   try { window.print(); } catch (e) {}
 }
 function backupBlob() { return new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'}); }
-function restaurar(txt) { try { const d = JSON.parse(txt); if (!d || !Array.isArray(d.cursos)) throw 0; confirmar('Se reemplaza todo lo que hay en esta libreta por la copia.', 'Restaurar', () => { S = d; S.ajustes = Object.assign(EMPTY().ajustes, S.ajustes || {}); save(); go('home'); toast('Copia restaurada'); }, true); } catch (e) { toast('Ese texto no es una copia válida de la libreta'); } }
+function restaurar(txt) { try { const d = JSON.parse(String(txt).replace(/^\uFEFF/, '').trim()); if (!d || !Array.isArray(d.cursos)) throw 0; confirmar('Se reemplaza todo lo que hay en esta libreta por la copia.', 'Restaurar', () => { S = d; S.ajustes = Object.assign(EMPTY().ajustes, S.ajustes || {}); save(); go('home'); toast('Copia restaurada'); }, true); } catch (e) { toast('Ese texto no es una copia válida de la libreta'); } }
 function ejemplo() {
   const nombres = ['Arias, Lucía Belén', 'Bustos, Tomás', 'Castro Molina, Julieta', 'Domínguez, Bruno Ezequiel', 'Ferreyra, Camila', 'Godoy, Matías Nahuel', 'Herrera, Sofía Abril', 'Ledesma, Joaquín', 'Moyano Ríos, Valentina', 'Quiroga, Lautaro'];
   const c = {id: uid(), nombre: '3° A (ejemplo)', materia: 'Historia', estudiantes: nombres.map(n => ({id: uid(), nombre: n, activo: true})), notas: {},
