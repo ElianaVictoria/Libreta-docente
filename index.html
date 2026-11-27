@@ -79,7 +79,9 @@ td.num,th.num{text-align:center}
 .empty .ill{width:min(260px,70%);margin:0 auto 14px;display:block}
 dialog{border:0;border-radius:16px;padding:0;width:min(640px,94vw);max-height:90vh;background:var(--paper);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(10,20,35,.5)}
-dialog .in{padding:20px 22px;overflow:auto;max-height:90vh}
+dialog .in{padding:20px 22px;overflow:auto;max-height:90vh;position:relative}
+.dlgX{position:absolute;top:10px;right:10px;min-height:40px;width:40px;padding:0;justify-content:center;font-size:24px;line-height:1;border:0;background:none;color:var(--soft)}
+dialog h2{padding-right:40px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:92vw}
 #toast.on{opacity:1}
 .dudoso{background:var(--warn)}
@@ -142,7 +144,7 @@ const curso = () => S.cursos.find(c => c.id === view.cursoId);
 
 /* ---------- Diálogos ---------- */
 const dlg = $('#dlg');
-function openDlg(html, bind) { $('#dlgIn').innerHTML = html; dlg.showModal(); bind && bind($('#dlgIn')); }
+function openDlg(html, bind) { $('#dlgIn').innerHTML = '<button class="dlgX" aria-label="Cerrar" title="Cerrar">×</button>' + html; $('#dlgIn .dlgX').onclick = () => { closeDlg(); render(); }; dlg.showModal(); bind && bind($('#dlgIn')); }
 const closeDlg = () => dlg.close();
 function confirmar(msg, okTxt, fn, danger) { openDlg(`<h2>¿Seguro?</h2><p>${esc(msg)}</p><div class="row"><button class="${danger ? 'danger' : 'primary'}" id="cOk">${esc(okTxt)}</button><button id="cNo">Cancelar</button></div>`, el => { el.querySelector('#cOk').onclick = () => { closeDlg(); fn(); }; el.querySelector('#cNo').onclick = closeDlg; }); }
 
@@ -312,6 +314,7 @@ function tPrograma(c) {
 function tEvaluaciones(c) {
   const evs = ordenarEvs(c);
   return `<div class="row" style="justify-content:space-between"><h2>Evaluaciones</h2><div class="row"><button data-a="importCrono">Importar fechas de un cronograma</button><button class="primary" data-a="nuevaEv">+ Agregar evaluación</button></div></div>
+  ${(() => { const ds = docsParaCurso(c).filter(d => d.r.eventos.some(e => e.ck === cursoKey(c.nombre) && esMateria(e.texto, c) && !c.evaluaciones.some(x => x.fecha === e.fecha))); return ds.length ? `<div class="hint">Hay fechas para este curso en archivos guardados: ${ds.map(d => `<button class="link" data-a="usarDoc" data-id="${d.id}">${esc(d.nombre)}</button>`).join(' ')}</div>` : ''; })()}
   <p class="small muted">Cada evaluación indica qué unidades evalúa. Así la app sabe qué contenidos debe quien la desaprueba${S.ajustes.reglaIntegradora ? ', y que aprobar la integradora aprueba los contenidos de su etapa' : ''}.</p>
   ${evs.length ? `<div class="scroll"><table><thead><tr><th>Evaluación</th><th>Tipo</th><th class="num">Etapa</th><th>Unidades</th><th>Fecha</th><th></th></tr></thead><tbody>${evs.map(e => `<tr><td><b>${esc(e.nombre)}</b></td><td>${esc(TIPOS[e.tipo])}</td><td class="num">${esc(e.etapa || '–')}</td><td>${e.unidades.join(', ') || '<span class="pill red">sin unidades</span>'}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)} ${esc(e.hora || '')}</td><td style="white-space:nowrap"><button class="link" data-a="editEv" data-id="${e.id}">Editar</button><button class="link" data-a="delEv" data-id="${e.id}">Borrar</button>${calLink(c, e)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Todavía no hay evaluaciones.</p>'}`;
 }
@@ -387,9 +390,11 @@ function vAjustes() {
   <div class="row"><div style="flex:1"><label for="rDes">Desde</label><input type="date" id="rDes" value="${esc(a.recupDesde || '')}"></div><div style="flex:1"><label for="rHas">Hasta</label><input type="date" id="rHas" value="${esc(a.recupHasta || '')}"></div></div>
   ${S.cursos.some(c => !c.horario?.length) ? `<div class="hint">Sin horario cargado: ${S.cursos.filter(c => !c.horario?.length).map(c => esc(c.nombre)).join(', ')}. Importalo desde el Excel de horarios o cargalo en Editar curso.</div>` : ''}
   <div class="row" style="margin-top:10px"><button class="primary" data-a="guardarRecup">Guardar período</button>${a.recupDesde ? '<button class="link" data-a="borrarRecup">Quitar período</button>' : ''}</div></section>
+  <section class="sheet"><h2>Archivos guardados</h2><p class="muted">Cronogramas y horarios que importaste. La app los usa cuando agregás un curso que figura en ellos.</p>
+  ${(S.docs || []).length ? `<table><tbody>${S.docs.map(d => `<tr><td>${esc(d.nombre)}</td><td class="small muted">${d.r.tipo === 'horario' ? 'Horario' : 'Cronograma'} · ${fmtFecha(d.fecha)}</td><td><button class="link" data-a="borrarDoc" data-id="${d.id}">Borrar</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Todavía no importaste ninguno.</p>'}</section>
   <section class="sheet"><h2>Copia de seguridad</h2><p class="muted">Tus datos viven solo en este dispositivo. Guardá una copia de vez en cuando, o para pasar la libreta a otra compu o celular.</p>
   <div class="row"><button data-a="backup">Descargar copia</button><button data-a="backupCopiar">Copiar copia como texto</button><label class="btn" style="margin:0">Restaurar desde archivo<input type="file" id="restFile" accept=".json" hidden></label><button data-a="restPegar">Restaurar pegando texto</button></div></section>
-  <section class="sheet"><h2>Cerrar el ciclo lectivo</h2><p class="muted">Borra estudiantes, notas y fechas para empezar el año siguiente. Antes descarga una copia completa.</p>
+  <section class="sheet"><h2>Cerrar el ciclo lectivo</h2><p class="muted">Borra estudiantes, notas, fechas y archivos guardados para empezar el año siguiente. Antes descarga una copia completa.</p>
   <button class="danger" data-a="cerrarCiclo">Cerrar ciclo lectivo</button></section>`;
 }
 
@@ -404,8 +409,9 @@ function formCurso(c) {
     el.querySelector('#fNom').focus(); el.querySelector('#fNo').onclick = closeDlg;
     const mat = el.querySelector('#fMat'), ali = el.querySelector('#fAli'); if (!c) mat.oninput = () => { if (!ali.dataset.touched) ali.value = aliasDefault(mat.value); }; ali.oninput = () => ali.dataset.touched = 1;
     el.querySelector('#fOk').onclick = () => { const nombre = el.querySelector('#fNom').value.trim(); if (!nombre) return toast('Poné el nombre del curso'); const materia = mat.value.trim(), alias = ali.value.trim(), horario = parseHorarioTxt(el.querySelector('#fHor').value);
-      if (c) Object.assign(c, {nombre, materia, alias, horario}); else { const nc = {id: uid(), nombre, materia, alias, horario, estudiantes: [], unidades: [], evaluaciones: [], notas: {}}; S.cursos.push(nc); view = {name: 'curso', cursoId: nc.id, tab: 'estudiantes'}; }
-      save(); closeDlg(); render(); };
+      let msg = '';
+      if (c) Object.assign(c, {nombre, materia, alias, horario}); else { const nc = {id: uid(), nombre, materia, alias, horario, estudiantes: [], unidades: [], evaluaciones: [], notas: {}}; if (!horario.length) { nc.horario = horarioDeDocs(nc); if (nc.horario.length) msg = 'Cargué el horario desde el archivo guardado'; } S.cursos.push(nc); view = {name: 'curso', cursoId: nc.id, tab: 'estudiantes'}; const n = docsParaCurso(nc).length; if (n) msg += (msg ? '. ' : '') + `Hay fechas para este curso en ${n} archivo${n > 1 ? 's' : ''} guardado${n > 1 ? 's' : ''}: miralas en Evaluaciones`; }
+      save(); closeDlg(); render(); if (msg) toast(msg); };
   });
 }
 function formEv(c, ev) {
@@ -549,7 +555,8 @@ const pad = n => String(n).padStart(2, '0');
 const isoD = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 const horaDe = s => { const m = String(s).match(/(\d{1,2})[:.](\d{2})/); return m ? pad(+m[1]) + ':' + m[2] : ''; };
 const minutos = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
-function cursoKey(s) { const m = norm(s).match(/(?:^|\s)([1-7])\s*(?:ano\s*)?([a-h])(?:\s|$)/); return m ? m[1] + m[2] : null; }
+const ORD = {primer: 1, primero: 1, segundo: 2, tercer: 3, tercero: 3, cuarto: 4, quinto: 5, sexto: 6, septimo: 7};
+function cursoKey(s) { const t = norm(s).replace(/\b(primero|primer|segundo|tercero|tercer|cuarto|quinto|sexto|septimo)\b/g, w => ORD[w]); const m = t.match(/(?:^|\s)([1-7])\s*(?:(?:ano|a o)\s*)?([a-h])(?:\s|$)/); return m ? m[1] + m[2] : null; }
 const SOCIALES = /historia|geografia|sociologia|ciudadania|antropologia|psicologia|filosofia|politica|economia/;
 const aliasDefault = materia => SOCIALES.test(norm(materia)) ? 'Cs. Sociales' : '';
 function esMateria(texto, c) { const t = norm(texto); return [c.materia, ...String(c.alias || '').split(',')].map(norm).filter(x => x.length >= 4).some(n => t.includes(n)); }
@@ -593,14 +600,16 @@ async function leerExcelCrono(buf) {
   }
   return {tipo: 'cronograma', kind, eventos};
 }
-async function leerPdfCrono(buf) {
+async function leerPdfCrono(buf, nombreArchivo) {
   const pdfjs = await loadPdf(), doc = await pdfjs.getDocument({data: buf}).promise, pages = [];
   for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), vp = page.getViewport({scale: 1}); pages.push({w: vp.width, its: (await page.getTextContent()).items.map(i => { const t = pdfjs.Util.transform(vp.transform, i.transform); return {s: i.str.trim(), x: t[4], y: t[5], w: i.width}; }).filter(i => i.s)}); }
   const todo = plain(pages.flatMap(p => p.its.map(i => i.s)).join(' ')), eventos = [];
-  if (/calendario de evaluaciones/.test(todo)) {
+  if (/(calendario|cronograma) de evaluaciones/.test(todo) && pages.some(p => p.its.some(i => /^\d{1,2}-[a-z]{3}/.test(plain(i.s))))) {
+    let sinCurso = false;
     for (const {w, its} of pages) {
-      const tit = its.find(i => /calendario de evaluaciones/.test(plain(i.s))); if (!tit) continue;
-      const ck = cursoKey(tit.s.replace(/calendario de evaluaciones/i, '')), y = +((tit.s.match(/20\d{2}/) || [])[0] || new Date().getFullYear());
+      const tit = its.find(i => /calendario de evaluaciones/.test(plain(i.s)));
+      let ck = tit ? cursoKey(tit.s.replace(/calendario de evaluaciones/i, '')) : null; if (!ck) ck = cursoKey(String(nombreArchivo || '').replace(/\.pdf$/i, '').replace(/[-_]\d+$/, '')); if (!ck) sinCurso = true;
+      const y = +(((tit ? tit.s : '') + ' ' + its.map(i => i.s).join(' ')).match(/20\d{2}/) || [new Date().getFullYear()])[0];
       const esFecha = i => /^\d{1,2}-[a-z]{3}/.test(plain(i.s)), esDia = i => /^(lunes|martes|miercoles|jueves|viernes|sabado|domingo)$/.test(plain(i.s));
       const fechas = its.filter(esFecha); if (!fechas.length) continue;
       const L = Math.min(...fechas.map(f => f.x)), R = Math.max(...fechas.map(f => f.x)), mid = (L + R) / 2;
@@ -608,7 +617,7 @@ async function leerPdfCrono(buf) {
         const texto = its.filter(i => i !== f && !esFecha(i) && !esDia(i) && Math.abs(i.y - f.y) <= 9 && (half ? i.x > R + 10 : i.x > f.x + 10 && i.x < R - 10)).sort((a, b) => a.y - b.y || a.x - b.x).map(i => i.s).join(' ');
         if (MESES[m[2]] && texto) eventos.push({ck, ordinal: half + 1, fecha: isoD(y, MESES[m[2]], +m[1]), hora: '', texto}); }
     }
-    return {tipo: 'cronograma', kind: 'parcial', eventos};
+    return {tipo: 'cronograma', kind: 'parcial', eventos, sinCurso};
   }
   if (/coloquio|integra/.test(todo)) {
     const kind = /coloquio/.test(todo) ? 'coloquio' : 'integradora';
@@ -636,7 +645,7 @@ async function leerPdfCrono(buf) {
 }
 async function leerCrono(file) {
   const n = file.name.toLowerCase(), buf = await file.arrayBuffer();
-  if (n.endsWith('.pdf')) return leerPdfCrono(buf);
+  if (n.endsWith('.pdf')) return leerPdfCrono(buf, file.name);
   if (/\.(xlsx|xls|ods)$/.test(n)) return leerExcelCrono(buf);
   throw new Error('Usá un Excel o un PDF.');
 }
@@ -657,21 +666,28 @@ function importarCrono() {
   openDlg(`<h2>Importar cronograma u horario</h2><p class="small muted">Subí el archivo tal como lo manda el colegio: calendario de evaluaciones, integrales o coloquios (Excel o PDF), o el horario (Excel). La app busca tus cursos y tu materia y te muestra lo que encontró antes de guardar.</p>
   <input type="file" id="cFile" accept=".xlsx,.xls,.ods,.pdf"><p class="small muted" id="cInfo"></p><div id="cRes"></div>`, el => {
     el.querySelector('#cFile').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const info = el.querySelector('#cInfo'); info.textContent = 'Leyendo el archivo…';
-      try { const r = await leerCrono(f); info.textContent = ''; r.tipo === 'horario' ? previewHorario(el, r) : previewCrono(el, r); } catch (err) { info.textContent = 'No se pudo leer: ' + err.message; } };
+      try { const r = await leerCrono(f); info.textContent = ''; S.docs = (S.docs || []).filter(d => d.nombre !== f.name); S.docs.push({id: uid(), nombre: f.name, fecha: hoyISO(), r}); save(); r.tipo === 'horario' ? previewHorario(el, r) : previewCrono(el, r); } catch (err) { info.textContent = 'No se pudo leer: ' + err.message; } };
   });
 }
-function sinCoincidencias(cs) { return cs.length ? `<div class="hint">No encontré nada para ${cs.map(c => esc(c.nombre)).join(', ')}. Si en el documento tu materia figura con otro nombre (por ejemplo, Cs. Sociales), agregalo en Editar curso.</div>` : ''; }
-function previewHorario(el, r) {
-  const res = S.cursos.map(c => ({c, bs: unirBloques(r.bloques.filter(b => b.ck === cursoKey(c.nombre) && esMateria(b.texto, c)))}));
+function sinCoincidencias(cs) { return cs.length ? `<div class="hint">No encontré nada para ${cs.map(c => esc(c.nombre)).join(', ')}. Puede ser que ese curso no esté en este documento (por ejemplo, si es de otro turno). Si está, y tu materia figura con otro nombre (por ejemplo, Cs. Sociales), agregalo en Editar curso.</div>` : ''; }
+const GUARDADO = '<p class="small muted">El archivo quedó guardado en la libreta. Cuando agregues un curso que figure en él, la app va a usar estos datos.</p>';
+function previewHorario(el, r, cursos = S.cursos) {
+  const res = cursos.map(c => ({c, bs: unirBloques(r.bloques.filter(b => b.ck === cursoKey(c.nombre) && esMateria(b.texto, c)))}));
   const con = res.filter(x => x.bs.length);
   el.querySelector('#cRes').innerHTML = `<h3>Horario encontrado</h3>${con.length ? `<table><tbody>${con.map(x => `<tr><td><b>${esc(x.c.nombre)}</b></td><td>${x.bs.map(b => `${DIAS_TXT[b.dia]} ${b.desde}–${b.hasta}`).join('<br>')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No encontré tus cursos en este horario.</p>'}
   ${sinCoincidencias(res.filter(x => !x.bs.length).map(x => x.c))}
-  ${con.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar horario</button></div>' : ''}`;
+  ${GUARDADO}${con.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar horario</button></div>' : '<div class="row"><button id="cCerrar">Listo</button></div>'}`;
+  const cc = el.querySelector('#cCerrar'); if (cc) cc.onclick = () => { closeDlg(); render(); };
   const ok = el.querySelector('#cOk'); if (ok) ok.onclick = () => { con.forEach(x => x.c.horario = x.bs); save(); closeDlg(); render(); toast(`Horario guardado en ${con.length} cursos`); };
 }
-function previewCrono(el, r) {
+function previewCrono(el, r, cursos = S.cursos) {
+  if (r.sinCurso && !r.ckElegido) {
+    el.querySelector('#cRes').innerHTML = `<label for="cCur">No encontré el curso en el documento. ¿De qué curso es?</label><select id="cCur" style="max-width:240px"><option value="">Elegí un curso</option>${S.cursos.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select>`;
+    el.querySelector('#cCur').onchange = ev => { const c = S.cursos.find(x => x.id === ev.target.value); if (!c) return; r.ckElegido = cursoKey(c.nombre); r.eventos.forEach(e => { if (!e.ck) e.ck = r.ckElegido; }); save(); previewCrono(el, r, cursos); };
+    return;
+  }
   const evs = [];
-  for (const c of S.cursos) { const ck = cursoKey(c.nombre); const vistos = new Map();
+  for (const c of cursos) { const ck = cursoKey(c.nombre); const vistos = new Map();
     for (const e of r.eventos) if (e.ck === ck && esMateria(e.texto, c)) { const k = e.fecha + '|' + (e.ordinal || ''); if (!vistos.has(k) || (e.hora && e.hora < (vistos.get(k).hora || '99'))) vistos.set(k, e); }
     for (const e of vistos.values()) evs.push({c, ...e}); }
   const usaEtapa = r.kind !== 'coloquio';
@@ -682,8 +698,9 @@ function previewCrono(el, r) {
     el.querySelector('#cRes').innerHTML = `<h3>${evs.length} fecha${evs.length === 1 ? '' : 's'} de ${PLU[r.kind]} para tus cursos</h3>
     ${usaEtapa ? `<label for="cEta">¿De qué etapa es este cronograma?</label><select id="cEta" style="max-width:200px"><option value="1" ${etapa === 1 ? 'selected' : ''}>1.ª etapa</option><option value="2" ${etapa === 2 ? 'selected' : ''}>2.ª etapa</option><option value="3" ${etapa === 3 ? 'selected' : ''}>3.ª etapa</option></select>` : ''}
     ${evs.length ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Curso</th><th>Según el documento</th><th>Fecha</th><th>Evaluación de la libreta</th></tr></thead><tbody>${filas.map(({e, d}, i) => { const hora = e.hora || horaClase(e.c, e.fecha); return `<tr><td>${esc(e.c.nombre)}</td><td>${e.ordinal ? e.ordinal + '° evaluación' : esc(TXT[r.kind])}</td><td style="white-space:nowrap">${fmtFecha(e.fecha)}${hora ? ' · ' + esc(hora) : ''}</td><td><select data-i="${i}"><option value="__skip" ${d.skip ? 'selected' : ''}>No importar</option>${d.nuevo ? `<option value="__new" selected>Crear una nueva</option>` : ''}${ordenarEvs(e.c).map(x => `<option value="${x.id}" ${d.id === x.id ? 'selected' : ''}>${esc(x.nombre)} · ${esc(TIPOS[x.tipo])}${x.etapa ? ' · etapa ' + esc(x.etapa) : ''}</option>`).join('')}</select>${d.nuevo ? `<input data-n="${i}" value="${esc(d.nuevo.nombre)}" aria-label="Nombre de la evaluación nueva" style="margin-top:6px;max-width:160px">` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="small muted">Revisá el nombre de las evaluaciones nuevas para que coincida con la numeración del año (por ejemplo, Ev. 7).</p>` : '<p class="muted">No encontré fechas de tu materia para tus cursos.</p>'}
-    ${sinCoincidencias(S.cursos.filter(c => !evs.some(e => e.c === c)))}
-    ${evs.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar fechas</button></div>' : ''}`;
+    ${sinCoincidencias(cursos.filter(c => !evs.some(e => e.c === c)))}${cursos === S.cursos ? GUARDADO : ''}
+    ${evs.length ? '<div class="row" style="margin-top:12px"><button class="primary" id="cOk">Guardar fechas</button></div>' : '<div class="row"><button id="cCerrar">Listo</button></div>'}`;
+    const cc = el.querySelector('#cCerrar'); if (cc) cc.onclick = () => { closeDlg(); render(); };
     const sel = el.querySelector('#cEta'); if (sel) sel.onchange = () => pintar(+sel.value);
     el.querySelectorAll('#cRes select[data-i]').forEach(s => s.onchange = () => { const inp = el.querySelector(`#cRes input[data-n="${s.dataset.i}"]`); if (inp) inp.hidden = s.value !== '__new'; });
     const ok = el.querySelector('#cOk'); if (ok) ok.onclick = () => { let n = 0; const creados = new Map();
@@ -696,6 +713,11 @@ function previewCrono(el, r) {
   };
   pintar(etapa0);
 }
+
+/* Documentos guardados: se reutilizan cuando se agrega un curso nuevo. */
+function docsParaCurso(c) { const ck = cursoKey(c.nombre); return (S.docs || []).filter(d => d.r.tipo === 'cronograma' && d.r.eventos.some(e => e.ck === ck && esMateria(e.texto, c))); }
+function horarioDeDocs(c) { const ck = cursoKey(c.nombre); return unirBloques((S.docs || []).filter(d => d.r.tipo === 'horario').flatMap(d => d.r.bloques.filter(b => b.ck === ck && esMateria(b.texto, c)))); }
+function usarDoc(c, id) { const d = (S.docs || []).find(x => x.id === id); if (!d) return; openDlg(`<h2>Fechas de ${esc(d.nombre)}</h2><div id="cRes"></div>`, el => previewCrono(el, d.r, [c])); }
 /* Días de recuperatorio: período elegido + horario habitual de cada curso. */
 function sesionesRecup(desdeISO, soloProxima) {
   const {recupDesde: d0, recupHasta: d1} = S.ajustes; if (!d0 || !d1) return [];
@@ -719,7 +741,8 @@ document.addEventListener('click', e => {
     guardarProg: () => { const u = parseProgramaLineas($('#progTxt').value.split(/\r?\n/)); if (!u.length) return toast('No encontré unidades. Cada una tiene que empezar con "Unidad 1:"'); c.unidades = u; save(); render(); toast(`${u.length} unidades guardadas`); },
     nuevaEv: () => formEv(c), editEv: () => formEv(c, c.evaluaciones.find(x => x.id === b.dataset.id)),
     delEv: () => { const ev = c.evaluaciones.find(x => x.id === b.dataset.id); confirmar(`Se borra ${ev.nombre} y sus notas.`, 'Borrar', () => { c.evaluaciones = c.evaluaciones.filter(x => x !== ev); delete c.notas[ev.id]; save(); render(); }, true); },
-    pegarNotas: () => pegarNotas(c), importCrono: () => importarCrono(),
+    pegarNotas: () => pegarNotas(c), importCrono: () => importarCrono(), usarDoc: () => usarDoc(c, b.dataset.id),
+    borrarDoc: () => { S.docs = (S.docs || []).filter(d => d.id !== b.dataset.id); save(); render(); },
     guardarRecup: () => { const d = $('#rDes').value, h = $('#rHas').value; if (!d || !h || h < d) return toast('Revisá las fechas del período'); Object.assign(S.ajustes, {recupDesde: d, recupHasta: h}); save(); toast(`Recuperatorios agendados: ${sesionesRecup().length} clases`); render(); },
     borrarRecup: () => { delete S.ajustes.recupDesde; delete S.ajustes.recupHasta; save(); render(); }, recupsPend: () => dlgRecups(c, pendientesRecup(c)),
     copiarEst: () => copyText(informe(c, c.estudiantes.find(s => s.id === b.dataset.id), !!view.detalle)),
@@ -727,9 +750,9 @@ document.addEventListener('click', e => {
     guardarAjustes: () => { Object.assign(S.ajustes, {docente: $('#aDoc').value.trim(), aprueba: num($('#aMin').value) || 7, reglaIntegradora: $('#aInt').checked, coloquioLibera: $('#aCol').checked}); save(); toast('Ajustes guardados'); },
     backup: () => download(`libreta-copia-${hoyISO()}.json`, backupBlob()), backupCopiar: () => copyText(JSON.stringify(S)),
     restPegar: () => openDlg('<h2>Restaurar copia</h2><textarea id="rTxt" placeholder="Pegá acá el texto de la copia"></textarea><div class="row" style="margin-top:12px"><button class="primary" id="rOk">Restaurar</button><button id="rNo">Cancelar</button></div>', el => { el.querySelector('#rNo').onclick = closeDlg; el.querySelector('#rOk').onclick = () => { const t = el.querySelector('#rTxt').value; closeDlg(); restaurar(t); }; }),
-    cerrarCiclo: () => openDlg(`<h2>Cerrar el ciclo lectivo</h2><p>Primero se descarga una copia completa. Después se borran estudiantes, notas y fechas de todos los cursos.</p>
+    cerrarCiclo: () => openDlg(`<h2>Cerrar el ciclo lectivo</h2><p>Primero se descarga una copia completa. Después se borran estudiantes, notas, fechas y archivos guardados.</p>
       <label class="check"><input type="checkbox" id="kProg" checked> Conservar cursos, programas y evaluaciones (sin fechas) como base del año siguiente</label>
-      <div class="row" style="margin-top:14px"><button class="danger" id="kOk">Descargar copia y cerrar</button><button id="kNo">Cancelar</button></div>`, el => { el.querySelector('#kNo').onclick = closeDlg; el.querySelector('#kOk').onclick = () => { download(`libreta-ciclo-${new Date().getFullYear()}.json`, backupBlob()); if (el.querySelector('#kProg').checked) S.cursos.forEach(c => { c.estudiantes = []; c.notas = {}; c.evaluaciones.forEach(e => { e.fecha = ''; e.hora = ''; }); }); else S.cursos = []; save(); closeDlg(); go('home'); toast('Ciclo cerrado. ¡Buen descanso!'); }; })
+      <div class="row" style="margin-top:14px"><button class="danger" id="kOk">Descargar copia y cerrar</button><button id="kNo">Cancelar</button></div>`, el => { el.querySelector('#kNo').onclick = closeDlg; el.querySelector('#kOk').onclick = () => { download(`libreta-ciclo-${new Date().getFullYear()}.json`, backupBlob()); if (el.querySelector('#kProg').checked) S.cursos.forEach(c => { c.estudiantes = []; c.notas = {}; c.evaluaciones.forEach(e => { e.fecha = ''; e.hora = ''; }); }); else S.cursos = []; S.docs = []; delete S.ajustes.recupDesde; delete S.ajustes.recupHasta; save(); closeDlg(); go('home'); toast('Ciclo cerrado. ¡Buen descanso!'); }; })
   };
   acts[a] && acts[a]();
 });
